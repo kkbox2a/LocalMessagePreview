@@ -16,7 +16,7 @@ def run(args, **kwargs):
 
 def build():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--sdk', default=os.environ.get('ANDROID_SDK_ROOT') or os.environ.get('ANDROID_HOME'))
+    parser.add_argument('--sdk')
     parser.add_argument('--version', default='1.0.0')
     parser.add_argument('--code', type=int, default=1)
     args = parser.parse_args()
@@ -26,7 +26,8 @@ def build():
     manifest = (ROOT/'app/src/main/AndroidManifest.xml').read_text(encoding='utf-8')
     if f'android:versionName="{args.version}"' not in manifest or f'android:versionCode="{args.code}"' not in manifest:
         raise ValueError('Update AndroidManifest.xml versionName/versionCode before building')
-    sdk = Path(args.sdk) if args.sdk else None
+    sdk_value=args.sdk or (None if (ROOT/'tools/build-tools/android-15').exists() else os.environ.get('ANDROID_SDK_ROOT') or os.environ.get('ANDROID_HOME'))
+    sdk = Path(sdk_value) if sdk_value else None
     bt = sdk/'build-tools/35.0.0' if sdk else ROOT/'tools/build-tools/android-15'
     android = sdk/'platforms/android-35/android.jar' if sdk else ROOT/'tools/platform/android-35/android.jar'
     java_home = Path(os.environ['JAVA_HOME']) if os.environ.get('JAVA_HOME') else None

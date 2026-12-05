@@ -17,7 +17,7 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Install official Android tools
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+        run: python bootstrap-sdk.py
       - name: Validate release version
         id: version
         shell: python
@@ -35,7 +35,7 @@ jobs:
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
         run: python build.py --version '${{ steps.version.outputs.version }}' --code '${{ steps.version.outputs.code }}'
       - name: Verify APK security contract
-        run: python verify.py --sdk "$ANDROID_HOME"
+        run: python verify.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: signed-apk

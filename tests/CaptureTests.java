@@ -10,9 +10,12 @@ public final class CaptureTests extends Instrumentation {
     @Override public void onStart(){Bundle results=new Bundle();try{
         Context c=getTargetContext();expect("ranchu".equals(android.os.Build.HARDWARE),"dedicated emulator only");
         AppState.IO.submit(()->{VaultStore.get(c).clear();VaultStore.get(c).getWritableDatabase().delete("seen",null,null);PreviewNotifications.clear(c);}).get();
+        // Instrumentation restarts the target process; explicitly restore the system binding.
+        try(android.os.ParcelFileDescriptor ignored=getUiAutomation().executeShellCommand("cmd notification disallow_listener tw.localpreview/tw.localpreview.CaptureService")){Thread.sleep(300);}
+        try(android.os.ParcelFileDescriptor ignored=getUiAutomation().executeShellCommand("cmd notification allow_listener tw.localpreview/tw.localpreview.CaptureService")){Thread.sleep(1500);}
         c.startActivity(new Intent().setClassName("jp.naver.line.android","fixtures.SampleSender").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         List<Message> rows=new ArrayList<>();for(int i=0;i<60;i++){rows=AppState.IO.submit(()->VaultStore.get(c).recent()).get();if(rows.size()==2)break;Thread.sleep(500);}
-        expect(rows.size()==2,"system listener receives two source messages");
+        expect(rows.size()==2,"system listener receives two source messages; count="+rows.size()+" connected="+AppState.prefs(c).getBoolean("connected",false)+" captureError="+AppState.prefs(c).getBoolean("captureError",false));
         expect(rows.get(0).source.equals("LINE") && rows.get(0).title.equals("整合測試聊天室"),"source and room retained");
         expect(!rows.get(0).avatar.isEmpty(),"source avatar decoded and encrypted");
         expect(rows.get(0).kind.startsWith("群組"),"group notification classified");

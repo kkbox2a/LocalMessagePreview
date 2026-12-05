@@ -57,7 +57,7 @@ python build.py
 python verify.py
 ```
 
-已有 SDK 可使用 `python build.py --sdk <SDK路徑>`。Linux 同樣支援；CI 使用 GitHub runner 的 SDK。
+已有 SDK 可使用 `python build.py --sdk <SDK路徑>`。Linux 同樣支援；CI 下載並核對 Google 官方 SDK 工具。
 
 `signing/release.p12` 與 `signing/password.txt` 首次本機建置時產生，**請安全備份並勿提交**。後續更新必須沿用原簽章；GitHub Secrets 分別保存 `SIGNING_KEY_BASE64` 及 `SIGNING_PASSWORD`。私鑰不可放入公開 Release、原始碼 ZIP 或工作流程 artifact。
 
