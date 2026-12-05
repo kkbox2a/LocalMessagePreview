@@ -13,146 +13,198 @@ import java.util.*;
 import java.text.SimpleDateFormat;
 
 public final class MainActivity extends Activity {
-    LinearLayout root, toolbar, banner; TextView status,count; Button select;
-    ListView list; Feed feed; final List<Message> messages=new ArrayList<>();
-    final Set<Long> selected=new HashSet<>(); boolean selecting,visible; int generation;
+    LinearLayout root,toolbar,banner; TextView status,count,heading,accessState,notificationState; Button select;
+    ListView list; Feed feed; final List<Message> messages=new ArrayList<>();final List<Object> entries=new ArrayList<>();
+    final Set<Long> selected=new HashSet<>();boolean selecting,visible;int generation;
+    ScrollView page;String pageName="";int guideStep=-1;boolean guideReplay;
     final Runnable observer=this::reload;
-    final SimpleDateFormat date=new SimpleDateFormat("MM/dd HH:mm",Locale.TAIWAN);
-    @Override public void onCreate(Bundle state) {
-        super.onCreate(state); PreviewNotifications.setup(this);
-        root=Ui.screen(this); root.addView(Ui.heading(this,"本機訊息預覽"));
-        Ui.note(root,"LINE / LINE WORKS  ·  訊息留在你的手機");
-        toolbar=new LinearLayout(this);
-        select=Ui.button(this,"選取",()->{selecting=!selecting;selected.clear();renderSelection();}); toolbar.addView(select);
+    final SimpleDateFormat day=new SimpleDateFormat("yyyy/MM/dd",Locale.TAIWAN),clock=new SimpleDateFormat("HH:mm",Locale.TAIWAN);
+
+    @Override public void onCreate(Bundle state){
+        super.onCreate(state);PreviewNotifications.setup(this);root=Ui.screen(this);
+        toolbar=new LinearLayout(this);toolbar.setGravity(Gravity.CENTER_VERTICAL);toolbar.setPadding(0,dp(14),0,dp(8));root.addView(toolbar);
+        heading=Ui.text(this,"訊息預覽",30,Ui.TEXT);heading.setTypeface(null,Typeface.BOLD);toolbar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
+        select=Ui.button(this,"選取",()->{selecting=!selecting;selected.clear();renderSelection();});toolbar.addView(select);
         toolbar.addView(Ui.button(this,"清除",this::confirmDelete));
-        toolbar.addView(Ui.button(this,"設定",this::settings)); root.addView(toolbar);
-        status=Ui.text(this,"正在檢查狀態…",13,Ui.MUTED); root.addView(status);
+        View gear=new View(this){
+            final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(Canvas canvas){
+                super.onDraw(canvas);canvas.save();canvas.translate(getWidth()/2f,getHeight()/2f);canvas.scale(dp(1),dp(1));
+                paint.setColor(Ui.TEXT);paint.setStrokeWidth(2.2f);paint.setStyle(Paint.Style.STROKE);canvas.drawCircle(0,0,8.7f,paint);canvas.drawCircle(0,0,3.8f,paint);
+                for(int i=0;i<8;i++){canvas.drawLine(0,-8,0,-12,paint);canvas.rotate(45);}canvas.restore();
+            }
+        };gear.setContentDescription("通知設定");gear.setFocusable(true);gear.setOnClickListener(v->settings());toolbar.addView(gear,new LinearLayout.LayoutParams(dp(40),dp(48)));
+        status=Ui.text(this,"",13,Ui.MUTED);status.setPadding(0,dp(4),0,dp(8));status.setOnClickListener(v->settings());root.addView(status);
         banner=Ui.column(this);root.addView(banner);
-        count=Ui.text(this,"",13,Ui.MUTED);count.setPadding(0,Ui.dp(this,10),0,Ui.dp(this,8));root.addView(count);
-        list=new SwipeList(); list.setDividerHeight(Ui.dp(this,8));list.setDivider(new android.graphics.drawable.ColorDrawable(Ui.BG));
-        list.setCacheColorHint(Ui.BG);feed=new Feed();list.setAdapter(feed);root.addView(list,new LinearLayout.LayoutParams(-1,0,1));
-        list.setOnItemClickListener((p,v,pos,id)->{Message m=messages.get(pos);if(selecting)toggle(m.id);else Ui.openChat(this,m);});
-        list.setOnItemLongClickListener((p,v,pos,id)->{if(!selecting)startActivity(PreviewNotifications.detail(this,messages.get(pos).id));return true;});
-        Ui.note(root,"點一下進聊天室 · 長按讀全文 · 左滑過半清除");
+        count=Ui.text(this,"",13,Ui.MUTED);root.addView(count);
+        list=new SwipeList();list.setDivider(null);list.setCacheColorHint(Color.BLACK);list.setSelector(new android.graphics.drawable.ColorDrawable(0x20303030));
+        feed=new Feed();list.setAdapter(feed);root.addView(list,new LinearLayout.LayoutParams(-1,0,1));
+        list.setOnItemClickListener((p,v,pos,id)->{Object item=feed.getItem(pos);if(!(item instanceof Message))return;Message m=(Message)item;if(selecting)toggle(m.id);else Ui.openChat(this,m);});
+        list.setOnItemLongClickListener((p,v,pos,id)->{Object item=feed.getItem(pos);if(!(item instanceof Message) || selecting)return false;((SwipeList)list).eligible=false;startActivity(PreviewNotifications.detail(this,((Message)item).id));return true;});
         if(state!=null){selecting=state.getBoolean("selecting");long[] ids=state.getLongArray("selected");if(ids!=null)for(long id:ids)selected.add(id);}
-        renderSelection();
-        if(!AppState.prefs(this).getBoolean("welcomed",false)) {
-            new AlertDialog.Builder(this).setTitle("先設定，再接收通知").setMessage("1. 在設定授予「通知存取權」。\n2. 允許本 App 顯示通知。\n3. 在 LINE / LINE WORKS 開啟訊息內容預覽。\n\n只接收授權之後的新通知；最多保留 300 則，加密存於本機。\n\n通知存取權由 Android 授予，範圍涵蓋通知事件；本 App 立即篩選，只保存 LINE 與 LINE WORKS。網路僅用於你自己的 GitHub OTA 更新。")
-                .setPositiveButton("開始設定",(d,w)->settings()).setNegativeButton("稍後",null).show();
-            AppState.prefs(this).edit().putBoolean("welcomed",true).apply();
-        }
-        Updater.schedule(this);
+        renderSelection();Updater.schedule(this);
+        if(state!=null && state.getString("page","").equals("settings"))settings();
+        else if(state!=null && state.getString("page","").equals("guide")){guideReplay=state.getBoolean("replay");showGuide(state.getInt("step",0));}
+        else if(!AppState.prefs(this).getBoolean("welcomed",false))showGuide(Math.max(0,Math.min(2,AppState.prefs(this).getInt("guideStep",0))));
     }
-    @Override protected void onSaveInstanceState(Bundle b) {super.onSaveInstanceState(b);b.putBoolean("selecting",selecting);long[] ids=new long[selected.size()];int i=0;for(long id:selected)ids[i++]=id;b.putLongArray("selected",ids);}
-    @Override protected void onResume() {super.onResume();visible=true;AppState.observers.add(observer);reload();Updater.check(this,false);}
-    @Override protected void onPause() {visible=false;AppState.observers.remove(observer);super.onPause();}
-    void reload() {
-        if(!visible)return; final int ticket=++generation;
-        if(((SwipeList)list).swiping){((SwipeList)list).pending=true;return;}
-        boolean access=PreviewNotifications.manager(this).isNotificationListenerAccessGranted(new ComponentName(this,CaptureService.class));
-        boolean paused=AppState.prefs(this).getBoolean("paused",false);
-        status.setText(paused?"已暫停接收新訊息":!access?"尚未授予通知存取權 · 請開啟設定":!PreviewNotifications.ready(this)?"已授予存取權 · 預覽通知尚未開啟":"通知存取已授權 · 本機加密保存");
-        if(AppState.prefs(this).getBoolean("captureError",false))status.append("\n處理訊息時發生錯誤，請先暫停接收並保留現有資料。");
-        showUpdate();
-        AppState.IO.execute(()->{
-            try { List<Message> rows=VaultStore.get(this).recent();AppState.MAIN.post(()->{if(!visible || ticket!=generation)return;if(((SwipeList)list).swiping){((SwipeList)list).pending=true;return;}messages.clear();messages.addAll(rows);Set<Long> live=new HashSet<>();for(Message m:rows)live.add(m.id);selected.retainAll(live);renderSelection();}); }
-            catch(Exception e){AppState.MAIN.post(()->{if(visible && ticket==generation)status.setText("無法解密本機資料。請勿清除 App 資料；可先暫停接收。");});}
-        });
+    int dp(float x){return Ui.dp(this,x);}
+    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putBoolean("selecting",selecting);long[] ids=new long[selected.size()];int i=0;for(long id:selected)ids[i++]=id;b.putLongArray("selected",ids);b.putString("page",pageName);b.putInt("step",guideStep);b.putBoolean("replay",guideReplay);}
+    @Override protected void onResume(){super.onResume();visible=true;AppState.observers.add(observer);reload();Updater.check(this,false);}
+    @Override protected void onPause(){visible=false;AppState.observers.remove(observer);super.onPause();}
+    @Override public void onBackPressed(){if(page!=null){if(pageName.equals("guide"))finishGuide();else home();}else if(selecting){selecting=false;selected.clear();renderSelection();}else super.onBackPressed();}
+    void reload(){
+        if(!visible)return;final int ticket=++generation;SwipeList swipe=(SwipeList)list;
+        if(swipe.swiping || swipe.settling){swipe.pending=true;return;}
+        updatePermissions();boolean access=hasAccess(),paused=AppState.prefs(this).getBoolean("paused",false),error=AppState.prefs(this).getBoolean("captureError",false);
+        status.setText(error?"處理訊息時發生錯誤，請在設定暫停接收並保留現有資料。":paused?"已暫停接收新訊息":!access?"尚未開啟通知存取權，點此設定":!PreviewNotifications.ready(this)?"預覽通知尚未開啟，點此設定":"");
+        status.setVisibility(page==null && status.length()>0?View.VISIBLE:View.GONE);showUpdate();
+        AppState.IO.execute(()->{try{List<Message> rows=VaultStore.get(this).recent();AppState.MAIN.post(()->{
+            if(!visible || ticket!=generation)return;if(swipe.swiping || swipe.settling){swipe.pending=true;return;}
+            messages.clear();messages.addAll(rows);Set<Long> live=new HashSet<>();for(Message m:rows)live.add(m.id);selected.retainAll(live);renderSelection();
+        });}catch(Exception e){AppState.MAIN.post(()->{if(visible && ticket==generation){status.setText("無法解密本機資料，請勿清除 App 資料。");status.setVisibility(page==null?View.VISIBLE:View.GONE);}});}});
     }
-    void showUpdate() {
+    boolean hasAccess(){return PreviewNotifications.manager(this).isNotificationListenerAccessGranted(new ComponentName(this,CaptureService.class));}
+    void showUpdate(){
         banner.removeAllViews();String tag=AppState.prefs(this).getString("updateTag","");
-        if(tag.isEmpty() || Updater.snoozed(this))return;
-        LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setBackground(Ui.surface(this,Ui.PANEL,12));banner.addView(row);
-        TextView label=Ui.text(this,"新版 "+tag,15,Ui.MINT);row.addView(label,new LinearLayout.LayoutParams(0,-2,1));
-        row.addView(Ui.button(this,"更新",()->Updater.install(this,tag)));
-        row.addView(Ui.button(this,"稍候",()->{Updater.snooze(this);showUpdate();}));
+        banner.setVisibility(page==null?View.VISIBLE:View.GONE);if(tag.isEmpty() || Updater.snoozed(this))return;
+        LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(10),dp(4),dp(4),dp(4));row.setBackground(Ui.outline(this,0xff20251b,Ui.MINT,12));banner.addView(row);
+        row.addView(Ui.text(this,"有新版本 "+tag,15,Ui.MINT),new LinearLayout.LayoutParams(0,-2,1));row.addView(Ui.button(this,"更新",()->Updater.install(this,tag)));row.addView(Ui.button(this,"稍候",()->{Updater.snooze(this);showUpdate();}));
     }
     void toggle(long id){if(!selected.remove(id))selected.add(id);renderSelection();}
-    void renderSelection(){select.setText(selecting?"取消":"選取");count.setText(selecting?"已選取 "+selected.size()+" 則":"最近 "+messages.size()+" / 300 則"+(messages.isEmpty()?" · 等待新的來源通知":""));feed.notifyDataSetChanged();}
-    void confirmDelete() {
+    void renderSelection(){
+        select.setText(selecting?"取消":"選取");heading.setText(selecting?"已選 "+selected.size():"訊息預覽");count.setVisibility(View.GONE);
+        entries.clear();String previous="",today=day.format(new Date());
+        for(Message m:messages){String key=day.format(new Date(m.time));if(!key.equals(previous)){entries.add(key.equals(today)?"今天":key);previous=key;}entries.add(m);}
+        if(entries.isEmpty())entries.add("尚無訊息，請先完成通知設定，再接收新的訊息。");feed.notifyDataSetChanged();
+    }
+    void confirmDelete(){
         if(selecting && selected.isEmpty()){Toast.makeText(this,"請先選取紀錄",Toast.LENGTH_SHORT).show();return;}
         Set<Long> ids=new HashSet<>(selected);boolean all=!selecting;
-        new AlertDialog.Builder(this).setTitle(all?"清除全部預覽？":"清除所選 "+ids.size()+" 則？")
-            .setMessage("刪除本機預覽與對應預覽通知；LINE / LINE WORKS 的聊天紀錄不受影響。")
+        new AlertDialog.Builder(this).setTitle(all?"清除全部預覽？":"清除所選 "+ids.size()+" 則？").setMessage("只清除本機預覽與對應通知，不會刪除 LINE 或 LINE WORKS 的聊天紀錄。")
             .setNegativeButton("取消",null).setPositiveButton("清除",(d,w)->remove(ids,all)).show();
     }
-    void remove(Set<Long> ids,boolean all) {
-        AppState.IO.execute(()->{try {if(all){VaultStore.get(this).clear();PreviewNotifications.clear(this);}else{VaultStore.get(this).remove(ids);for(long id:ids){PreviewNotifications.remove(this,id);PreviewNotifications.links.remove(id);}}AppState.changed();}catch(Exception e){AppState.failure(this);}});
+    void remove(Set<Long> ids,boolean all){
+        AppState.IO.execute(()->{try{if(all){VaultStore.get(this).clear();PreviewNotifications.clear(this);}else{VaultStore.get(this).remove(ids);for(long id:ids){PreviewNotifications.remove(this,id);PreviewNotifications.links.remove(id);}}AppState.changed();}catch(Exception e){AppState.failure(this);}});
         selecting=false;selected.clear();renderSelection();
     }
-    void settingToggle(LinearLayout box,String title,String key,boolean fallback) {
-        Switch s=new Switch(this);s.setText(title);s.setTextColor(Ui.TEXT);s.setMinHeight(Ui.dp(this,52));s.setChecked(AppState.prefs(this).getBoolean(key,fallback));box.addView(s);
+    LinearLayout openPage(String title,String name){
+        if(page!=null)root.removeView(page);accessState=null;notificationState=null;
+        for(int i=0;i<root.getChildCount();i++)root.getChildAt(i).setVisibility(View.GONE);
+        pageName=name;page=new ScrollView(this);page.setFillViewport(false);root.addView(page,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout panel=Ui.column(this);panel.setPadding(0,dp(16),0,dp(24));page.addView(panel);
+        TextView titleView=Ui.text(this,title,30,Ui.TEXT);titleView.setTypeface(null,Typeface.BOLD);panel.addView(titleView);return panel;
+    }
+    void home(){if(page!=null)root.removeView(page);page=null;pageName="";guideStep=-1;guideReplay=false;accessState=null;notificationState=null;toolbar.setVisibility(View.VISIBLE);list.setVisibility(View.VISIBLE);reload();}
+    void permissionCards(LinearLayout panel){
+        LinearLayout card=Ui.card(panel,"通知存取權");accessState=Ui.text(this,"",14,Ui.MINT);card.addView(accessState);
+        Ui.note(card,"開啟後才能從 LINE 與 LINE WORKS 的新通知建立預覽。");
+        Ui.action(card,"設定通知存取權",false,()->{NotificationListenerService.requestRebind(new ComponentName(this,CaptureService.class));Ui.launch(this,new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));});
+        card=Ui.card(panel,"預覽通知");notificationState=Ui.text(this,"",14,Ui.MINT);card.addView(notificationState);Ui.note(card,"允許在通知列顯示每則訊息的預覽。");
+        Ui.action(card,"設定預覽通知",false,()->{
+            if(Build.VERSION.SDK_INT>=33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},30);
+            else if(PreviewNotifications.manager(this).areNotificationsEnabled())Ui.launch(this,new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()).putExtra(Settings.EXTRA_CHANNEL_ID,PreviewNotifications.CHANNEL));
+            else Ui.launch(this,new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));
+        });updatePermissions();
+    }
+    void updatePermissions(){if(accessState!=null)permissionStatus(accessState,hasAccess());if(notificationState!=null)permissionStatus(notificationState,PreviewNotifications.ready(this));}
+    void permissionStatus(TextView v,boolean enabled){v.setText(enabled?"● 已開啟":"○ 尚未開啟");v.setTextColor(enabled?Ui.MINT:0xffffc382);v.setPadding(0,dp(4),0,0);}
+    void settingToggle(LinearLayout box,String title,String key,boolean fallback,int color){
+        Switch s=new Switch(this);s.setText(title);s.setTextColor(color);s.setMinHeight(dp(52));s.setSwitchPadding(dp(8));s.setChecked(AppState.prefs(this).getBoolean(key,fallback));box.addView(s);
         s.setOnCheckedChangeListener((v,on)->{AppState.prefs(this).edit().putBoolean(key,on).apply();if(key.equals("autoUpdate"))Updater.schedule(this);reload();});
     }
-    void settings() {
-        ScrollView scroll=new ScrollView(this);LinearLayout box=Ui.column(this);box.setPadding(Ui.dp(this,20),0,Ui.dp(this,20),0);scroll.addView(box);
-        Ui.note(box,"授權後只處理 LINE / LINE WORKS。Android 13 以上側載 App 可能需先在 App 資訊右上角允許「受限制的設定」。");
-        box.addView(Ui.button(this,"① 開啟通知存取設定",()->{NotificationListenerService.requestRebind(new ComponentName(this,CaptureService.class));Ui.launch(this,new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));}));
-        box.addView(Ui.button(this,"② 允許顯示預覽通知",()->{
-            if(Build.VERSION.SDK_INT>=33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},30);
-            else Ui.launch(this,new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()).putExtra(Settings.EXTRA_CHANNEL_ID,PreviewNotifications.CHANNEL));
-        }));
-        settingToggle(box,"暫停接收新訊息","paused",false);
-        settingToggle(box,"接收 LINE","capture.LINE",true);settingToggle(box,"接收 LINE WORKS","capture.LINE WORKS",true);
-        Ui.note(box,"隱藏原通知可能讓 LINE 桌面角標消失。預設關閉；只有預覽發送成功才收起原通知。");
-        settingToggle(box,"隱藏 LINE 原通知","hide.LINE",false);settingToggle(box,"隱藏 LINE WORKS 原通知","hide.LINE WORKS",false);
-        box.addView(Ui.button(this,"重新顯示保留的預覽通知",()->AppState.IO.execute(()->{try{for(Message m:VaultStore.get(this).recent())PreviewNotifications.post(this,m);}catch(Exception e){AppState.failure(this);}})));
-        Ui.note(box,"如果背景接收中斷，可到 App 資訊調整電池限制。長按首頁紀錄可讀取通知提供的全文；照片、貼圖及語音不會額外下載。");
-        box.addView(Ui.button(this,"App 資訊與電池設定",()->Ui.launch(this,new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+getPackageName())))));
-        settingToggle(box,"自動檢查 GitHub 更新","autoUpdate",true);
-        box.addView(Ui.button(this,"檢查更新",()->Updater.check(this,true)));
-        box.addView(Ui.button(this,"隱私與版本",()->new AlertDialog.Builder(this).setTitle("本機訊息預覽 1.0.0").setMessage("獨立實作，與 LINE、LINE WORKS 及 LinePreview 作者無隸屬關係。\n\n訊息、名稱與頭像以 AES-GCM 加密存於 App 私有資料區；金鑰由 Android Keystore 管理。最多 300 則；另保留最多 4096 筆去重雜湊，避免刪除後立即重現。\n\n本 App 不上傳通知內容、不使用廣告與分析 SDK、不讀取聯絡人。網路只用於 kkbox2a/LocalMessagePreview 的 GitHub 版本查詢與 APK 下載；GitHub 可取得 IP 與請求技術資訊。\n\n已停用備份與畫面截圖。通知內容仍會交給 Android 通知系統；鎖定畫面是否顯示亦受使用者及系統設定影響。卸載或清除資料將失去本機預覽及解密金鑰。\n\n程式更新仍需你確認安裝，不能靜默更新。").setPositiveButton("了解",null).show()));
-        new AlertDialog.Builder(this).setTitle("設定").setView(scroll).setPositiveButton("完成",(d,w)->reload()).show();
+    void settings(){
+        guideStep=-1;guideReplay=false;LinearLayout panel=openPage("通知設定","settings");permissionCards(panel);
+        LinearLayout box=Ui.card(panel,"隱藏原通知");Ui.note(box,"收起原通知可能使桌面角標消失。想保留 LINE 的未讀數字，請關閉 LINE 開關。");
+        settingToggle(box,"LINE","hide.LINE",false,Ui.LINE);settingToggle(box,"LINE WORKS","hide.LINE WORKS",false,Ui.WORKS);
+        box=Ui.card(panel,"接收設定");settingToggle(box,"暫停接收新訊息","paused",false,Ui.TEXT);settingToggle(box,"LINE","capture.LINE",true,Ui.LINE);settingToggle(box,"LINE WORKS","capture.LINE WORKS",true,Ui.WORKS);
+        box=Ui.card(panel,"使用說明");Ui.action(box,"重看使用導覽",false,()->{guideReplay=true;showGuide(0);});
+        Ui.note(box,"Android 側載限制、電池省電設定，都可能影響通知權限與背景接收。");
+        Ui.action(box,"開啟 App 資訊",false,()->Ui.launch(this,new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+getPackageName()))));
+        Ui.action(box,"重新顯示保留的預覽通知",false,()->AppState.IO.execute(()->{try{for(Message m:VaultStore.get(this).recent())PreviewNotifications.post(this,m);}catch(Exception e){AppState.failure(this);}}));
+        box=Ui.card(panel,"關於與更新");settingToggle(box,"自動檢查 GitHub 更新","autoUpdate",true,Ui.TEXT);Ui.action(box,"檢查更新",false,()->Updater.check(this,true));
+        Ui.action(box,"隱私與版本",false,this::privacy);Ui.action(panel,"完成設定",true,this::home);
+    }
+    void privacy(){String version="";try{version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception ignored){}
+        new AlertDialog.Builder(this).setTitle("本機訊息預覽 "+version).setMessage("獨立開發，與 LINE、LINE WORKS 及 LinePreview 作者無隸屬關係。\n\n訊息、名稱與頭像以 AES-GCM 加密存於本機，金鑰由 Android Keystore 管理。最多 300 則，另保留最多 4096 筆去重雜湊。\n\n不讀取聯絡人、不使用廣告或分析 SDK、不上傳通知內容。網路只用於 kkbox2a/LocalMessagePreview 的 GitHub 更新查詢與下載；GitHub 可取得連線 IP 與技術資訊。\n\n通知存取權由 Android 授予，系統可交付廣泛的通知事件；程式立即篩選兩個來源。截圖與備份已停用。預覽通知仍會交給 Android 通知系統。\n\n卸載或清除 App 資料將失去預覽與金鑰。更新需經你確認安裝。").setPositiveButton("了解",null).show();
+    }
+    void finishGuide(){if(guideReplay){settings();return;}AppState.prefs(this).edit().putBoolean("welcomed",true).remove("guideStep").apply();home();}
+    void showGuide(int index){
+        guideStep=index;if(!guideReplay)AppState.prefs(this).edit().putInt("guideStep",index).apply();
+        LinearLayout panel=openPage("使用導覽","guide");TextView progress=Ui.text(this,"步驟 "+(index+1)+" / 3",14,Ui.MINT);progress.setTypeface(null,Typeface.BOLD);progress.setPadding(0,dp(12),0,0);panel.addView(progress);
+        if(index==0){LinearLayout box=Ui.card(panel,"辨識訊息來源");Ui.note(box,"每則訊息分開顯示，綠色直線是 LINE，藍色直線是 LINE WORKS。");sample(box,"LINE","朋友","晚點聊！",Ui.LINE);sample(box,"LINE WORKS","工作小組","下午兩點討論",Ui.WORKS);Ui.note(box,"這裡是示範資料。實際通知只保存在手機，最多 300 則，並以本機金鑰加密。");}
+        else if(index==1){permissionCards(panel);}
+        else{
+            LinearLayout box=Ui.card(panel,"接收一則新訊息");Ui.note(box,"在 LINE 或 LINE WORKS 開啟通知與訊息內容預覽。回到手機主畫面，再請朋友傳送新訊息。");
+            box=Ui.card(panel,"閱讀與清除");Ui.note(box,"點一下紀錄可開啟原聊天室；長按可讀取通知提供的全文。向左滑過一半可清除，也能在首頁選取多筆。\n\n預覽通知點擊後先開本機全文，另有開啟聊天室按鈕。保留原通知有助保留桌面角標。");
+            box=Ui.card(panel,"權限提示");Ui.note(box,"若 Android 阻擋通知存取權，請到 App 資訊右上角允許「受限制的設定」。背景接收中斷時，可檢查電池限制。");
+        }
+        Ui.action(panel,index==2?(guideReplay?"回到設定":"開始使用"):"下一步",true,()->{if(index==2)finishGuide();else showGuide(index+1);});
+        if(index>0)Ui.action(panel,"上一步",false,()->showGuide(index-1));Ui.action(panel,guideReplay?"結束導覽":"略過導覽",false,this::finishGuide);
+    }
+    void sample(LinearLayout parent,String source,String title,String body,int color){
+        LinearLayout row=new LinearLayout(this);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(10);parent.addView(row,p);
+        View stripe=new View(this);stripe.setBackground(Ui.surface(this,color,3));row.addView(stripe,new LinearLayout.LayoutParams(dp(4),-1));
+        LinearLayout text=Ui.column(this);text.setPadding(dp(10),0,0,0);row.addView(text);TextView label=Ui.text(this,source,13,color);label.setTypeface(null,Typeface.BOLD);text.addView(label);text.addView(Ui.text(this,title,19,Ui.TEXT));text.addView(Ui.text(this,body,17,Ui.TEXT));
     }
     @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);reload();}
+
     final class Holder {
-        LinearLayout root,top;TextView title,body,meta;ImageView avatar;CheckBox check;
-        Holder(){root=Ui.column(MainActivity.this);root.setPadding(Ui.dp(MainActivity.this,14),Ui.dp(MainActivity.this,12),Ui.dp(MainActivity.this,14),Ui.dp(MainActivity.this,12));root.setBackground(Ui.surface(MainActivity.this,Ui.PANEL,14));
-            top=new LinearLayout(MainActivity.this);top.setGravity(Gravity.CENTER_VERTICAL);root.addView(top);
-            check=new CheckBox(MainActivity.this);check.setClickable(false);check.setFocusable(false);top.addView(check);
-            avatar=new ImageView(MainActivity.this);top.addView(avatar,new LinearLayout.LayoutParams(Ui.dp(MainActivity.this,36),Ui.dp(MainActivity.this,36)));
-            meta=Ui.text(MainActivity.this,"",12,Ui.MINT);meta.setPadding(Ui.dp(MainActivity.this,8),0,0,0);top.addView(meta,new LinearLayout.LayoutParams(0,-2,1));
-            title=Ui.text(MainActivity.this,"",18,Ui.TEXT);title.setTypeface(null,Typeface.BOLD);title.setPadding(0,Ui.dp(MainActivity.this,8),0,Ui.dp(MainActivity.this,4));root.addView(title);
-            body=Ui.text(MainActivity.this,"",16,Ui.MUTED);body.setMaxLines(5);body.setEllipsize(android.text.TextUtils.TruncateAt.END);root.addView(body);root.setTag(this);
+        FrameLayout root;LinearLayout front;View stripe;TextView title,body,meta,time;ImageView avatar;CheckBox check;
+        Holder(){
+            root=new FrameLayout(MainActivity.this);root.setTag(this);
+            TextView trash=Ui.text(MainActivity.this,"清除",14,0xffffdddd);trash.setGravity(Gravity.CENTER);FrameLayout.LayoutParams trashSize=new FrameLayout.LayoutParams(dp(64),-1,Gravity.RIGHT);root.addView(trash,trashSize);
+            front=Ui.column(MainActivity.this);front.setBackgroundColor(Color.BLACK);root.addView(front,new FrameLayout.LayoutParams(-1,-2));
+            LinearLayout line=new LinearLayout(MainActivity.this);line.setGravity(Gravity.CENTER_VERTICAL);line.setPadding(0,dp(14),0,dp(14));front.addView(line);
+            stripe=new View(MainActivity.this);line.addView(stripe,new LinearLayout.LayoutParams(dp(4),-1));
+            check=new CheckBox(MainActivity.this);check.setClickable(false);check.setFocusable(false);line.addView(check);
+            avatar=new ImageView(MainActivity.this);avatar.setScaleType(ImageView.ScaleType.CENTER_CROP);avatar.setBackground(Ui.surface(MainActivity.this,0xff252525,22));avatar.setClipToOutline(true);
+            LinearLayout.LayoutParams avatarSize=new LinearLayout.LayoutParams(dp(40),dp(40));avatarSize.setMarginStart(dp(8));line.addView(avatar,avatarSize);
+            LinearLayout main=Ui.column(MainActivity.this);main.setPadding(dp(12),0,dp(4),0);line.addView(main,new LinearLayout.LayoutParams(0,-2,1));
+            LinearLayout top=new LinearLayout(MainActivity.this);top.setGravity(Gravity.CENTER_VERTICAL);main.addView(top);
+            meta=Ui.text(MainActivity.this,"",11,Ui.TEXT);meta.setTypeface(null,Typeface.BOLD);meta.setPadding(dp(6),dp(1),dp(6),dp(1));meta.setBackground(Ui.outline(MainActivity.this,Color.BLACK,0xff9c9ea2,5));top.addView(meta);
+            top.addView(new View(MainActivity.this),new LinearLayout.LayoutParams(0,1,1));time=Ui.text(MainActivity.this,"",13,0xffc2c3c7);top.addView(time);
+            title=Ui.text(MainActivity.this,"",19,Ui.TEXT);title.setTypeface(null,Typeface.BOLD);title.setPadding(0,dp(4),0,0);main.addView(title);
+            body=Ui.text(MainActivity.this,"",16,0xffdedee0);main.addView(body);
+            TextView arrow=Ui.text(MainActivity.this,"›",21,0xffaaacaf);line.addView(arrow);
+            View divider=new View(MainActivity.this);divider.setBackgroundColor(0xff303033);front.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
         }
     }
     final class Feed extends BaseAdapter {
-        public int getCount(){return messages.size();} public Object getItem(int p){return messages.get(p);} public long getItemId(int p){return messages.get(p).id;}
-        public boolean hasStableIds(){return true;}
+        public int getCount(){return entries.size();}public Object getItem(int p){return entries.get(p);}public long getItemId(int p){Object item=getItem(p);return item instanceof Message?((Message)item).id:Long.MIN_VALUE+p;}
+        public int getViewTypeCount(){return 2;}public int getItemViewType(int p){return getItem(p) instanceof Message?1:0;}public boolean areAllItemsEnabled(){return false;}public boolean isEnabled(int p){return getItem(p) instanceof Message;}
         public View getView(int pos,View convert,ViewGroup parent){
-            Holder h=convert==null?new Holder():(Holder)convert.getTag();Message m=messages.get(pos);
-            h.root.setTranslationX(0);h.root.setAlpha(1);h.title.setText(m.title.isEmpty()?m.source:m.title);h.body.setText(m.displayBody());
-            h.meta.setText(m.source+(m.kind.isEmpty()?"":" · "+m.kind)+"  ·  "+date.format(new Date(m.time)));h.meta.setTextColor("LINE".equals(m.source)?Ui.MINT:Ui.BLUE);
-            h.check.setVisibility(selecting?View.VISIBLE:View.GONE);h.check.setChecked(selected.contains(m.id));
-            h.avatar.setImageDrawable(null);h.avatar.setVisibility(View.GONE);
-            if(!m.avatar.isEmpty())try{byte[] bytes=Base64.decode(m.avatar,Base64.DEFAULT);Bitmap b=BitmapFactory.decodeByteArray(bytes,0,bytes.length);if(b!=null){h.avatar.setImageBitmap(b);h.avatar.setVisibility(View.VISIBLE);}}catch(Exception ignored){}
+            Object entry=getItem(pos);if(entry instanceof String){TextView label=convert instanceof TextView?(TextView)convert:Ui.text(MainActivity.this,"",18,Ui.TEXT);label.setText((String)entry);label.setTypeface(null,Typeface.BOLD);label.setPadding(0,dp(18),0,dp(6));return label;}
+            Holder h=convert!=null && convert.getTag() instanceof Holder?(Holder)convert.getTag():new Holder();Message m=(Message)entry;
+            h.front.animate().cancel();h.front.setTranslationX(0);h.root.setBackgroundColor(Color.BLACK);h.title.setText(m.title.isEmpty()?m.source:m.title);h.body.setText(m.displayBody());
+            String kind=m.kind.startsWith("群組")?"群組":m.kind;
+            h.meta.setText(m.source+(kind.isEmpty()?"":" · "+kind));h.time.setText(clock.format(new Date(m.time)));h.stripe.setBackground(Ui.surface(MainActivity.this,m.source.equals("LINE")?Ui.LINE:Ui.WORKS,3));
+            h.check.setVisibility(selecting?View.VISIBLE:View.GONE);h.check.setChecked(selected.contains(m.id));h.avatar.setImageDrawable(null);h.avatar.setVisibility(View.GONE);
+            if(!m.avatar.isEmpty())try{byte[] bytes=Base64.decode(m.avatar,Base64.DEFAULT);Bitmap bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.length);if(bitmap!=null){h.avatar.setImageBitmap(bitmap);h.avatar.setVisibility(View.VISIBLE);}}catch(Exception ignored){}
             return h.root;
         }
     }
     final class SwipeList extends ListView {
-        float x,y;boolean swiping,pending,eligible;View row;long id;
-        final int slop=ViewConfiguration.get(MainActivity.this).getScaledTouchSlop();
-        SwipeList(){super(MainActivity.this);}
+        float x,y;boolean swiping,pending,eligible,settling;Holder holder;long id;
+        final int slop=ViewConfiguration.get(MainActivity.this).getScaledTouchSlop();SwipeList(){super(MainActivity.this);}
         @Override public boolean dispatchTouchEvent(MotionEvent e){
-            int action=e.getActionMasked();float dx=x-e.getX(),dy=Math.abs(e.getY()-y);
+            if(settling)return true;int action=e.getActionMasked();float dx=x-e.getX(),dy=Math.abs(e.getY()-y);
             if(action==MotionEvent.ACTION_DOWN){
-                x=e.getX();y=e.getY();swiping=false;eligible=false;
-                int pos=pointToPosition((int)x,(int)y);row=getChildAt(pos-getFirstVisiblePosition());
-                if(!selecting && pos>=0 && pos<messages.size() && row!=null){id=messages.get(pos).id;eligible=true;}
-            }else if(action==MotionEvent.ACTION_POINTER_DOWN){eligible=false;}
+                x=e.getX();y=e.getY();swiping=false;eligible=false;int pos=pointToPosition((int)x,(int)y);View child=getChildAt(pos-getFirstVisiblePosition());
+                if(!selecting && pos>=0 && pos<feed.getCount() && feed.getItem(pos) instanceof Message && child!=null && child.getTag() instanceof Holder){holder=(Holder)child.getTag();id=((Message)feed.getItem(pos)).id;eligible=true;holder.front.animate().cancel();holder.front.setTranslationX(0);}
+            }else if(action==MotionEvent.ACTION_POINTER_DOWN)eligible=false;
             if(action==MotionEvent.ACTION_MOVE && eligible && !swiping){
                 if(dy>slop && dy>=dx || dx < -slop)eligible=false;
                 else if(dx>slop && dx>dy*1.5f){MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();swiping=true;}
             }
             if(swiping){
-                float distance=Math.max(0,Math.min(dx,row.getWidth()));row.setTranslationX(-distance);row.setAlpha(Math.max(.25f,1-distance/Math.max(1,row.getWidth())));
+                float distance=Math.max(0,Math.min(dx,holder.root.getWidth()));holder.front.setTranslationX(-distance);float progress=distance/Math.max(1,holder.root.getWidth());holder.root.setBackgroundColor(Color.rgb(150+(int)(105*progress),65-(int)(30*progress),65-(int)(30*progress)));
                 if(action==MotionEvent.ACTION_UP || action==MotionEvent.ACTION_CANCEL){
-                    boolean dismiss=eligible && action==MotionEvent.ACTION_UP && distance>row.getWidth()/2f && dx>dy*1.5f;
-                    row.setTranslationX(0);row.setAlpha(1);swiping=false;eligible=false;
-                    if(dismiss)remove(Collections.singleton(id),false);else if(pending)reload();pending=false;
+                    boolean dismiss=eligible && action==MotionEvent.ACTION_UP && distance>holder.root.getWidth()/2f && dx>dy*1.5f;swiping=false;eligible=false;settling=true;
+                    Holder target=holder;long targetId=id;target.front.animate().translationX(dismiss?-target.root.getWidth():0).setDuration(180).withEndAction(()->{
+                        settling=false;target.front.setTranslationX(0);target.root.setBackgroundColor(Color.BLACK);if(dismiss)remove(Collections.singleton(targetId),false);else if(pending)reload();pending=false;
+                    }).start();
                 }return true;
-            }
-            return super.dispatchTouchEvent(e);
+            }return super.dispatchTouchEvent(e);
         }
     }
 }

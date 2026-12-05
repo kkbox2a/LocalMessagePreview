@@ -4,6 +4,12 @@ Android 9+ 的 LINE / LINE WORKS 通知預覽工具。依 LinePreview v1.7.7 的
 
 **[下載正式 APK](https://github.com/kkbox2a/LocalMessagePreview/releases/latest)**
 
+## 介面預覽
+
+純黑首頁、日期分組、綠色 LINE／藍色 LINE WORKS 來源直線；三步驟導覽與全頁卡片設定。以下皆為本 App 在模擬器的合成資料畫面。
+
+<img src="docs/screenshots/preview-home.png" width="240" alt="首頁：綠色 LINE 與藍色 LINE WORKS" /> <img src="docs/screenshots/preview-guide-1.png" width="240" alt="使用導覽" /> <img src="docs/screenshots/preview-guide-2.png" width="240" alt="通知權限導覽" />
+
 ## 功能
 
 - 逐則擷取來源 App 已發出的通知，支援 MessagingStyle 批次及一般文字通知。
@@ -18,7 +24,7 @@ Android 9+ 的 LINE / LINE WORKS 通知預覽工具。依 LinePreview v1.7.7 的
 
 ## 安裝
 
-1. 從此專案 Releases 下載 `LocalMessagePreview-1.0.0.apk`，在手機確認允許該下載來源安裝。
+1. 從此專案 Releases 下載最新 `LocalMessagePreview-X.Y.Z.apk`，在手機確認允許該下載來源安裝。
 2. 開啟「本機訊息預覽」→「設定」→授予通知存取權。
 3. Android 13 以上若側載 App 的通知存取權被阻擋，到系統「App 資訊」右上角選單允許「受限制的設定」，再返回授權。各品牌路徑可能不同。
 4. 允許本 App 顯示通知，並在 LINE / LINE WORKS 開啟通知與訊息內容預覽。
@@ -64,6 +70,8 @@ python verify.py
 `verify.py` 檢查實際 APK 的套件、SDK、權限白名單、非偵錯模式、備份停用、HTTP 停用、敏感簽章檔排除與雜湊。
 
 `tests/SmokeTests.java` 是只允許在拋棄式模擬器執行的整合測試；測試加密讀寫、去重、刪除後防重播、300 則淘汰、通知解析、OTA 主機與簽章比較、Keystore 不可匯出金鑰及首頁啟動。`python test-build.py` 可在 Windows 建立測試 APK，**勿安裝到已有真實訊息的裝置**。
+
+`CaptureTests` 驗證真正由系統通知服務接收的合成通知；`VisualTests` 驗證日期標題、來源線顏色、導覽與設定頁。詳見 [VALIDATION.md](VALIDATION.md)。
 
 ## 發布 OTA
 

@@ -35,8 +35,10 @@ public final class SmokeTests extends Instrumentation {
             runOnMainSync(()->expect((a.getWindow().getAttributes().flags & android.view.WindowManager.LayoutParams.FLAG_SECURE)!=0,"screen capture protection enabled"));
             Thread.sleep(1200);waitForIdleSync();
             runOnMainSync(()->{MainActivity main=(MainActivity)a;expect(main.messages.size()==1,"home loads encrypted message");swipe(main,.2f);});waitForIdleSync();
+            Thread.sleep(300);
             expect(AppState.IO.submit(()->VaultStore.get(c).recent().size()).get()==1,"short swipe preserves record");
             runOnMainSync(()->swipe((MainActivity)a,.75f));waitForIdleSync();
+            Thread.sleep(300);
             expect(AppState.IO.submit(()->VaultStore.get(c).recent().size()).get()==0,"swipe past half deletes record");
             runOnMainSync(()->((MainActivity)a).settings());waitForIdleSync();
             runOnMainSync(()->a.finish());
@@ -44,7 +46,8 @@ public final class SmokeTests extends Instrumentation {
         }catch(Throwable e){results.putString("failure",e.toString());finish(Activity.RESULT_CANCELED,results);}
     }
     void swipe(MainActivity main,float fraction){
-        android.widget.ListView v=main.list;long now=android.os.SystemClock.uptimeMillis();float x=v.getWidth()*.9f,y=Math.max(20,v.getChildAt(0).getHeight()/2f);
+        android.widget.ListView v=main.list;long now=android.os.SystemClock.uptimeMillis();float x=v.getWidth()*.9f,y=0;
+        for(int pos=0;pos<main.feed.getCount();pos++)if(main.feed.getItem(pos) instanceof Message){android.view.View row=v.getChildAt(pos-v.getFirstVisiblePosition());y=row.getTop()+row.getHeight()/2f;break;}
         float end=x-v.getWidth()*fraction;
         int[] actions={android.view.MotionEvent.ACTION_DOWN,android.view.MotionEvent.ACTION_MOVE,android.view.MotionEvent.ACTION_MOVE,android.view.MotionEvent.ACTION_UP};
         float[] xs={x,x-30,end,end};

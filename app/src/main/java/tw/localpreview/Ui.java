@@ -8,9 +8,11 @@ import android.view.*;
 import android.widget.*;
 
 final class Ui {
-    static final int BG=0xff101920, PANEL=0xff1a2832, TEXT=0xffedf5f2, MUTED=0xffb2c6cc, MINT=0xff84e0bc, BLUE=0xff8cc8ff;
+    static final int BG=0xff000000, PANEL=0xff15171b, TEXT=0xfff4f4f4, MUTED=0xffc8cbd0, MINT=0xffb4f44c, BLUE=0xff80b7ff;
+    static final int LINE=0xffa4ff30, WORKS=0xff379eff;
     static int dp(Context c,float x) { return Math.round(x*c.getResources().getDisplayMetrics().density); }
     static GradientDrawable surface(Context c,int color,int radius) { GradientDrawable d=new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(c,radius)); return d; }
+    static GradientDrawable outline(Context c,int fill,int border,int radius){GradientDrawable d=surface(c,fill,radius);d.setStroke(dp(c,1),border);return d;}
     static TextView text(Context c,String s,int size,int color) { TextView t=new TextView(c); t.setText(s); t.setTextSize(size); t.setTextColor(color); return t; }
     static LinearLayout column(Context c) { LinearLayout l=new LinearLayout(c); l.setOrientation(LinearLayout.VERTICAL); return l; }
     static LinearLayout screen(Activity a) {
@@ -19,9 +21,23 @@ final class Ui {
         root.setOnApplyWindowInsetsListener((v,insets)->{v.setPadding(dp(a,18)+insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),dp(a,18)+insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets;});
         a.setContentView(root); return root;
     }
-    static TextView heading(Context c,String title) { TextView t=text(c,title,27,TEXT); t.setTypeface(null,Typeface.BOLD); t.setPadding(0,dp(c,20),0,dp(c,8)); return t; }
-    static Button button(Context c,String label,Runnable action) { Button b=new Button(c); b.setText(label); b.setAllCaps(false); b.setTextColor(MINT); b.setOnClickListener(v->action.run()); return b; }
-    static void note(LinearLayout parent,String s) { TextView t=text(parent.getContext(),s,14,MUTED);t.setPadding(0,dp(parent.getContext(),8),0,dp(parent.getContext(),8)); parent.addView(t); }
+    static TextView heading(Context c,String title) { TextView t=text(c,title,30,TEXT); t.setTypeface(null,Typeface.BOLD); t.setPadding(0,dp(c,16),0,dp(c,8)); return t; }
+    static Button button(Context c,String label,Runnable action) {
+        Button b=new Button(c,null,android.R.attr.borderlessButtonStyle);b.setText(label);b.setAllCaps(false);b.setTextColor(TEXT);b.setTextSize(15);
+        b.setMinWidth(dp(c,48));b.setMinimumWidth(dp(c,48));b.setMinHeight(dp(c,48));b.setPadding(dp(c,6),0,dp(c,6),0);b.setOnClickListener(v->action.run());return b;
+    }
+    static Button action(LinearLayout parent,String label,boolean primary,Runnable task){
+        Context c=parent.getContext();Button b=button(c,label,task);b.setTextSize(15);b.setTypeface(null,Typeface.BOLD);b.setTextColor(primary?Color.BLACK:TEXT);
+        b.setPadding(dp(c,14),dp(c,6),dp(c,14),dp(c,6));b.setBackgroundTintList(null);
+        b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x40888888),outline(c,primary?MINT:0xff282d35,primary?MINT:0xff6b727a,12),null));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(c,8);parent.addView(b,p);return b;
+    }
+    static LinearLayout card(LinearLayout parent,String title){
+        Context c=parent.getContext();LinearLayout box=column(c);box.setPadding(dp(c,16),dp(c,14),dp(c,16),dp(c,14));box.setBackground(outline(c,PANEL,0xff303438,18));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(c,12);parent.addView(box,p);
+        TextView t=text(c,title,18,TEXT);t.setTypeface(null,Typeface.BOLD);box.addView(t);return box;
+    }
+    static void note(LinearLayout parent,String s) { TextView t=text(parent.getContext(),s,15,MUTED);t.setPadding(0,dp(parent.getContext(),6),0,dp(parent.getContext(),6)); parent.addView(t); }
     static void launch(Activity a,Intent i) { try { a.startActivity(i); } catch(ActivityNotFoundException | SecurityException e) { Toast.makeText(a,"請到手機系統設定開啟此項目",Toast.LENGTH_LONG).show(); } }
     static void openChat(Activity a,Message m) {
         PendingIntent target=PreviewNotifications.links.get(m.id);

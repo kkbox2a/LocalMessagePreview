@@ -1,10 +1,11 @@
 """Dependency-free Android build using official SDK tools and a JDK (17+).
 
-Usage: python build.py [--sdk SDK_ROOT] [--version 1.0.0] [--code 1]
+Usage: python build.py [--sdk SDK_ROOT] [--version VERSION] [--code CODE]
 The signing directory is private and must never be committed or distributed.
 """
 from pathlib import Path
 import argparse, hashlib, json, os, re, secrets, shutil, subprocess, sys, zipfile
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parent
 
@@ -17,9 +18,12 @@ def run(args, **kwargs):
 def build():
     parser = argparse.ArgumentParser()
     parser.add_argument('--sdk')
-    parser.add_argument('--version', default='1.0.0')
-    parser.add_argument('--code', type=int, default=1)
+    parser.add_argument('--version')
+    parser.add_argument('--code', type=int)
     args = parser.parse_args()
+    declared=ET.parse(ROOT/'app/src/main/AndroidManifest.xml').getroot()
+    args.version=args.version or declared.get('{http://schemas.android.com/apk/res/android}versionName')
+    args.code=args.code or int(declared.get('{http://schemas.android.com/apk/res/android}versionCode'))
     if not re.fullmatch(r'[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}', args.version) or args.code < 1:
         raise ValueError('Invalid version')
     # Keep the local declaration in sync with the release version for source inspection.
