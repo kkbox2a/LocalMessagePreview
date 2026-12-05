@@ -12,6 +12,8 @@
 - APK 權限白名單已更新為四項：通知、網路、網路狀態、請求安裝更新。
 - Release 清理規則的六項測試通過，涵蓋只刪除舊 APK、保留非 APK 資產、新版缺檔／未上傳完成時停止、dry-run 不刪除，以及清理途中最新版改變時停止。
 - 尚未在使用者的 POCO F8 Ultra 實機測試；Android 17 相容性證據來自上述官方模擬器，不等同特定廠牌全部行為均已驗證。
+- Actions 正式發布成功，下載後重新驗證 APK 身分、四項權限、SHA-256 與相同簽章。正式 v1.0.2 SHA-256：`7dcdb3f236e183666812fe435280910d9e1792b4739ccc8af475da0edd34b9ab`。
+- 清理步驟已實際成功：GitHub Releases 僅 v1.0.2 有 APK，v1.0.0／v1.0.1 APK 均已移除；舊 `signed-apk` Actions artifact 數量為零。歷史 Release 說明、校驗碼及原始碼標籤仍保留。
 
 ---
 
