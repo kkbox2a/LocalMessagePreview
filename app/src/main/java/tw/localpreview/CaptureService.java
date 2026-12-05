@@ -1,0 +1,63 @@
+package tw.localpreview;
+
+import android.app.*;
+import android.content.*;
+import android.graphics.*;
+import android.graphics.drawable.*;
+import android.service.notification.*;
+import android.util.*;
+import java.io.*;
+import java.util.*;
+
+public final class CaptureService extends NotificationListenerService {
+    @Override public void onListenerConnected() {
+        Updater.schedule(this);
+        AppState.prefs(this).edit().putBoolean("connected",true).apply();
+        AppState.changed();
+        // Retry retained previews after a previous permission denial; do not replay source notifications.
+        AppState.IO.execute(()->{try { for(Message m:VaultStore.get(this).recent()) if(!PreviewNotifications.active(this,m.id)) PreviewNotifications.post(this,m); } catch(Exception ignored) { AppState.failure(this); }});
+    }
+    @Override public void onListenerDisconnected() { AppState.prefs(this).edit().putBoolean("connected",false).apply(); AppState.changed(); }
+    @Override public void onNotificationPosted(StatusBarNotification sbn) {
+        if(sbn==null || AppState.source(sbn.getPackageName())==null) return;
+        Context app=getApplicationContext();
+        AppState.IO.execute(()->receive(app,sbn));
+    }
+    private void receive(Context c, StatusBarNotification sbn) {
+        String source=AppState.source(sbn.getPackageName());
+        if(AppState.prefs(c).getBoolean("paused",false) || !AppState.prefs(c).getBoolean("capture."+source,true)) return;
+        try {
+            List<NotificationParser.Entry> entries=NotificationParser.parse(sbn);
+            boolean any=false, allPosted=true;
+            for(NotificationParser.Entry e:entries) {
+                Message m=e.message; m.avatar=avatar(c,e.icon);
+                List<Long> evicted=new ArrayList<>();
+                long id=VaultStore.get(c).add(m,e.token,evicted);
+                for(long old:evicted) { PreviewNotifications.remove(c,old); PreviewNotifications.links.remove(old); }
+                if(id<0) continue;
+                any=true;
+                PendingIntent link=sbn.getNotification().contentIntent;
+                if(link!=null && sbn.getPackageName().equals(link.getCreatorPackage())) PreviewNotifications.links.put(id,link);
+                allPosted &= PreviewNotifications.post(c,m);
+            }
+            if(any) { AppState.prefs(c).edit().putBoolean("captureError",false).apply(); AppState.changed(); }
+            if(any && allPosted && AppState.prefs(c).getBoolean("hide."+source,false) && sbn.isClearable()) cancelNotification(sbn.getKey());
+        } catch(Exception ignored) { AppState.failure(c); }
+    }
+    static String avatar(Context c,Icon icon) {
+        if(icon==null) return "";
+        try {
+            if(icon.getType()==Icon.TYPE_URI || icon.getType()==Icon.TYPE_URI_ADAPTIVE_BITMAP) {
+                if(!"content".equals(icon.getUri().getScheme())) return "";
+            }
+            Drawable d=icon.loadDrawable(c); if(d==null) return "";
+            if(d instanceof BitmapDrawable) {
+                Bitmap b=((BitmapDrawable)d).getBitmap();
+                if(b.getConfig()==Bitmap.Config.HARDWARE) d=new BitmapDrawable(c.getResources(),b.copy(Bitmap.Config.ARGB_8888,false));
+            }
+            Bitmap bitmap=Bitmap.createBitmap(80,80,Bitmap.Config.ARGB_8888); d.setBounds(0,0,80,80); d.draw(new Canvas(bitmap));
+            ByteArrayOutputStream out=new ByteArrayOutputStream(); bitmap.compress(Bitmap.CompressFormat.PNG,100,out);
+            return android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP);
+        } catch(Exception ignored) { return ""; }
+    }
+}

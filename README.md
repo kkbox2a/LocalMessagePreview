@@ -1,0 +1,75 @@
+# 本機訊息預覽 · LocalMessagePreview
+
+Android 9+ 的 LINE / LINE WORKS 通知預覽工具。依 LinePreview v1.7.7 的公開功能說明獨立撰寫，未複製其程式碼、圖示或介面素材；與原作者及 LINE、LINE WORKS 均無隸屬關係。
+
+**[下載正式 APK](https://github.com/kkbox2a/LocalMessagePreview/releases/latest)**
+
+## 功能
+
+- 逐則擷取來源 App 已發出的通知，支援 MessagingStyle 批次及一般文字通知。
+- 綠色 LINE、藍色 LINE WORKS；顯示來源提供的頭像、時間、發言者與文字。
+- 首頁點一下開啟原聊天室；長按閱讀與選取全文。預覽通知點擊只開本機全文，另提供「開啟聊天室」按鈕，避免誤進聊天室。
+- 左滑超過卡片一半清除、多筆選取清除、全部清除；同步移除對應的預覽通知。
+- 最多保留 300 則；另外保留 4096 筆去重雜湊，降低已刪除訊息在來源批次通知中重現的機率。
+- 暫停接收、個別來源開關、個別隱藏原通知開關（預設關閉，避免影響角標）。
+- LINE 群組依通知欄位判斷；好友／官方帳號、社群依頭像欄位推測並明確標示「推測」，不是官方聊天室類型資料。
+- GitHub OTA：前景查詢、背景約每 12 小時檢查、手動檢查、延後 48 小時；可關閉自動檢查。
+- 不含贊助、廣告、分析 SDK、帳號或聊天內容上傳功能。
+
+## 安裝
+
+1. 從此專案 Releases 下載 `LocalMessagePreview-1.0.0.apk`，在手機確認允許該下載來源安裝。
+2. 開啟「本機訊息預覽」→「設定」→授予通知存取權。
+3. Android 13 以上若側載 App 的通知存取權被阻擋，到系統「App 資訊」右上角選單允許「受限制的設定」，再返回授權。各品牌路徑可能不同。
+4. 允許本 App 顯示通知，並在 LINE / LINE WORKS 開啟通知與訊息內容預覽。
+5. 回到主畫面，請朋友傳送新訊息測試。背景接收若中斷，檢查系統電池限制。
+
+通知存取權的系統授權範圍很廣；本 App 在接收事件後立即篩選兩個來源套件。撤回權限後停止接收。沒有聯絡人、簡訊、儲存空間、無障礙、Root 或裝置管理員權限。
+
+## 安全與隱私
+
+訊息、名稱、時間、分類與頭像以 Android Keystore 管理的 AES-256-GCM 金鑰加密後寫入 App 私有 SQLite 資料庫。去重識別採 SHA-256；資料列數量與新增順序等中繼資料未加密。金鑰不隨 APK 發布，不能從 Keystore 匯出；硬體保護等級依裝置而異。
+
+停用備份、明文 HTTP、畫面截圖與最近使用畫面內容擷取。通知設定預設隱藏鎖定畫面內容，仍受 Android 與使用者設定影響；通知內容會交給系統通知服務，其他已獲通知存取權的 App 可能讀取。
+
+唯一的網路程式集中於 `Updater.java`，只向此專案的 GitHub Releases 查版本與下載，重新導向限 GitHub 官方列出的檔案主機。請求不夾帶聊天內容或裝置識別碼；GitHub 可取得連線 IP 與請求技術資訊。詳見 [PRIVACY.md](PRIVACY.md)。
+
+更新需同時通過 SHA-256、套件名稱、版本名稱、遞增 versionCode、與目前安裝版相同簽章，最後仍由 Android 提示使用者確認安裝。不能靜默更新，也不要求將 GitHub Token 放入 App。
+
+## 限制
+
+- 只能保存授權後實際收到的通知。無法還原聊天歷史、補齊來源未提供的文字，或下載照片、貼圖、語音。
+- 不執行聊天室開啟動作即可讀取預覽；實際 LINE 已讀行為仍需各版本實機確認。
+- 系統可能遮蔽敏感通知或限制背景執行；工作設定檔也可能禁止跨設定檔通知存取。
+- 舊聊天室的 PendingIntent 可能失效，屆時只提供開啟來源 App。連結本身不持久寫入資料庫。
+- 清除本機紀錄不會刪除 LINE 聊天紀錄。解除安裝或清除 App 資料將失去加密金鑰與全部預覽。
+- 去重雜湊有 4096 筆上限；更舊通知或改變識別資訊的來源通知仍可能再次出現。
+- OTA 排程由 Android 決定實際執行時間；重啟後會於 App 或通知服務啟動時重新排程。延後更新時首頁提醒會暫時隱藏，返回 App 或下次排程時重新檢查。
+
+## 建置與驗證
+
+不依賴 Gradle 或第三方執行期套件。需要 Python 3.10+、JDK 17+、Android SDK platform 35、build-tools 35.0.0。
+
+Windows：設定 `JAVA_HOME`，執行 `python bootstrap-sdk.py` 下載並核對 Google 官方工具，接著：
+
+```powershell
+python build.py
+python verify.py
+```
+
+已有 SDK 可使用 `python build.py --sdk <SDK路徑>`。Linux 同樣支援；CI 使用 GitHub runner 的 SDK。
+
+`signing/release.p12` 與 `signing/password.txt` 首次本機建置時產生，**請安全備份並勿提交**。後續更新必須沿用原簽章；GitHub Secrets 分別保存 `SIGNING_KEY_BASE64` 及 `SIGNING_PASSWORD`。私鑰不可放入公開 Release、原始碼 ZIP 或工作流程 artifact。
+
+`verify.py` 檢查實際 APK 的套件、SDK、權限白名單、非偵錯模式、備份停用、HTTP 停用、敏感簽章檔排除與雜湊。
+
+`tests/SmokeTests.java` 是只允許在拋棄式模擬器執行的整合測試；測試加密讀寫、去重、刪除後防重播、300 則淘汰、通知解析、OTA 主機與簽章比較、Keystore 不可匯出金鑰及首頁啟動。`python test-build.py` 可在 Windows 建立測試 APK，**勿安裝到已有真實訊息的裝置**。
+
+## 發布 OTA
+
+1. 修改 Manifest 的 `versionName` 及遞增 `versionCode`，更新變更紀錄。
+2. 本機驗證後提交程式碼，建立相符的 `vX.Y.Z` tag 並推送。
+3. Actions 從原始碼編譯，使用 GitHub Secrets 裡的簽章，驗證後發布 APK 與 `SHA256SUMS`。
+4. 手機檢查更新，下載驗證後交給 Android 確認安裝。
+
+首次版本 `v1.0.0` 也由同一個 Actions 流程建置與發布。
