@@ -1,5 +1,16 @@
 # 驗證紀錄
 
+## v1.0.3 截圖開關與 Q 版圖示
+
+- Android 17 / API 37：**20 項 ScreenProtectionTests 通過**。透過設定頁的實際開關關閉保護後，系統截圖能看見合成訊息；重新開啟後系統截圖遮蔽 App 內容，未在測試中手動清除保護旗標。
+- 驗證首頁、全文預覽、已存在的對話框同步切換；設定可跨畫面重新建立及 App 再次開啟保持。預設仍開啟保護，切換不影響資料庫加密。
+- 已檢視安裝後啟動器圖示的實際彩色與單色渲染。圖示為自行繪製的 Q 版微笑氣泡小夥伴，綠藍配色、腮紅與愛心；使用 Android adaptive-icon，並提供通知單色圖示。
+- Android 17 回歸測試：**15 項 FreshStartTests**、**36 項 SmokeTests** 通過；編譯後 APK 權限白名單、簽章與對齊檢查通過，未增加權限。
+- 公開圖示預覽：`docs/app-icon.png`、`docs/app-icon-monochrome.png`；截圖設定預覽：`docs/screenshots/preview-screen-privacy.png`。截圖只含本次模擬器與合成資料。
+- 本輪實測為 Android 17 模擬器截圖；POCO 實機與螢幕錄影未另外操作驗證。
+
+---
+
 ## v1.0.2 首次啟動閃退修正
 
 - 使用者回報 POCO F8 Ultra / Android 17 安裝後無法開啟。

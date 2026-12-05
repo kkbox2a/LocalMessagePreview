@@ -8,6 +8,23 @@ import android.view.*;
 import android.widget.*;
 
 final class Ui {
+    static final String SCREEN_PROTECTION="screenProtection";
+    private static final java.util.Set<Activity> screens=java.util.Collections.newSetFromMap(new java.util.WeakHashMap<Activity,Boolean>());
+    private static final java.util.Set<Dialog> dialogs=java.util.Collections.newSetFromMap(new java.util.WeakHashMap<Dialog,Boolean>());
+    static void applyScreenProtection(Activity a){applyScreenProtection(a.getWindow(),a);}
+    private static void applyScreenProtection(Window window,Context c){
+        if(window==null)return;
+        if(AppState.prefs(c).getBoolean(SCREEN_PROTECTION,true))window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+    }
+    static void refreshScreenProtection(){
+        for(Activity a:new java.util.ArrayList<>(screens))if(!a.isDestroyed())applyScreenProtection(a);
+        for(Dialog d:new java.util.ArrayList<>(dialogs))if(d.isShowing())applyScreenProtection(d.getWindow(),d.getContext());
+    }
+    static AlertDialog showDialog(Activity a,AlertDialog.Builder builder){
+        AlertDialog dialog=builder.create();applyScreenProtection(dialog.getWindow(),a);dialogs.add(dialog);
+        dialog.setOnDismissListener(d->dialogs.remove(dialog));dialog.show();return dialog;
+    }
     static final int BG=0xff000000, PANEL=0xff15171b, TEXT=0xfff4f4f4, MUTED=0xffc8cbd0, MINT=0xffb4f44c, BLUE=0xff80b7ff;
     static final int LINE=0xffa4ff30, WORKS=0xff379eff;
     static int dp(Context c,float x) { return Math.round(x*c.getResources().getDisplayMetrics().density); }
@@ -16,7 +33,7 @@ final class Ui {
     static TextView text(Context c,String s,int size,int color) { TextView t=new TextView(c); t.setText(s); t.setTextSize(size); t.setTextColor(color); return t; }
     static LinearLayout column(Context c) { LinearLayout l=new LinearLayout(c); l.setOrientation(LinearLayout.VERTICAL); return l; }
     static LinearLayout screen(Activity a) {
-        a.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        screens.add(a);applyScreenProtection(a);
         LinearLayout root=column(a); root.setBackgroundColor(BG);
         root.setOnApplyWindowInsetsListener((v,insets)->{v.setPadding(dp(a,18)+insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),dp(a,18)+insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets;});
         a.setContentView(root); return root;
@@ -51,7 +68,7 @@ final class Ui {
             if(android.os.Build.VERSION.SDK_INT>=34) options.setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
             target.send(a,0,null,null,null,null,options.toBundle()); return;
         } catch(PendingIntent.CanceledException | SecurityException ignored) {}
-        new AlertDialog.Builder(a).setTitle("聊天室連結已失效").setMessage("舊通知的開啟動作可能已失效。仍可閱讀本機預覽，或開啟 "+m.source+"。").setNegativeButton("留在預覽",null)
-            .setPositiveButton("開啟 "+m.source,(d,w)->{ Intent i=a.getPackageManager().getLaunchIntentForPackage(AppState.packageFor(m.source)); if(i!=null)launch(a,i); else Toast.makeText(a,"找不到來源 App",Toast.LENGTH_SHORT).show(); }).show();
+        showDialog(a,new AlertDialog.Builder(a).setTitle("聊天室連結已失效").setMessage("舊通知的開啟動作可能已失效。仍可閱讀本機預覽，或開啟 "+m.source+"。").setNegativeButton("留在預覽",null)
+            .setPositiveButton("開啟 "+m.source,(d,w)->{ Intent i=a.getPackageManager().getLaunchIntentForPackage(AppState.packageFor(m.source)); if(i!=null)launch(a,i); else Toast.makeText(a,"找不到來源 App",Toast.LENGTH_SHORT).show(); }));
     }
 }

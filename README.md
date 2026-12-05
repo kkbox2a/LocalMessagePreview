@@ -1,5 +1,7 @@
 # 本機訊息預覽 · LocalMessagePreview
 
+<img src="docs/app-icon.png" width="96" alt="Q 版微笑訊息小夥伴" />
+
 Android 9+ 的 LINE / LINE WORKS 通知預覽工具。依 LinePreview v1.7.7 的公開功能說明獨立撰寫，未複製其程式碼、圖示或介面素材；與原作者及 LINE、LINE WORKS 均無隸屬關係。
 
 **[下載正式 APK](https://github.com/kkbox2a/LocalMessagePreview/releases/latest)**
@@ -21,6 +23,7 @@ Android 9+ 的 LINE / LINE WORKS 通知預覽工具。依 LinePreview v1.7.7 的
 - LINE 群組依通知欄位判斷；好友／官方帳號、社群依頭像欄位推測並明確標示「推測」，不是官方聊天室類型資料。
 - GitHub OTA：前景查詢、背景約每 12 小時檢查、手動檢查、延後 48 小時；可關閉自動檢查。
 - 不含贊助、廣告、分析 SDK、帳號或聊天內容上傳功能。
+- 「設定 → 畫面隱私 → 禁止截圖與螢幕錄影」可開關畫面保護，預設開啟；關閉後可截圖，重新開啟立即恢復保護。首頁、全文與對話框使用相同設定，並記住選擇。
 
 ## 安裝
 
@@ -38,7 +41,7 @@ v1.0.2 已修正背景更新排程缺少網路狀態權限的啟動閃退。`ACC
 
 訊息、名稱、時間、分類與頭像以 Android Keystore 管理的 AES-256-GCM 金鑰加密後寫入 App 私有 SQLite 資料庫。去重識別採 SHA-256；資料列數量與新增順序等中繼資料未加密。金鑰不隨 APK 發布，不能從 Keystore 匯出；硬體保護等級依裝置而異。
 
-停用備份、明文 HTTP、畫面截圖與最近使用畫面內容擷取。通知設定預設隱藏鎖定畫面內容，仍受 Android 與使用者設定影響；通知內容會交給系統通知服務，其他已獲通知存取權的 App 可能讀取。
+停用備份與明文 HTTP。畫面截圖、螢幕錄影及最近使用畫面的保護預設開啟，可在「畫面隱私」關閉；關閉後預覽內容可能被擷取。通知設定預設隱藏鎖定畫面內容，仍受 Android 與使用者設定影響；通知內容會交給系統通知服務，其他已獲通知存取權的 App 可能讀取。
 
 唯一的網路程式集中於 `Updater.java`，只向此專案的 GitHub Releases 查版本與下載，重新導向限 GitHub 官方列出的檔案主機。請求不夾帶聊天內容或裝置識別碼；GitHub 可取得連線 IP 與請求技術資訊。詳見 [PRIVACY.md](PRIVACY.md)。
 
@@ -74,6 +77,8 @@ python verify.py
 `tests/SmokeTests.java` 是只允許在拋棄式模擬器執行的整合測試；測試加密讀寫、去重、刪除後防重播、300 則淘汰、通知解析、OTA 主機與簽章比較、Keystore 不可匯出金鑰及首頁啟動。`python test-build.py` 可在 Windows 建立測試 APK，**勿安裝到已有真實訊息的裝置**。
 
 `CaptureTests` 驗證真正由系統通知服務接收的合成通知；`VisualTests` 驗證日期標題、來源線顏色、導覽與設定頁。詳見 [VALIDATION.md](VALIDATION.md)。
+
+v1.0.3 使用自行繪製的 Q 版微笑訊息小夥伴，搭配綠藍氣泡、腮紅與小愛心，提供 Android 自適應、圓形與單色主題圖示。向量設計稿為 [docs/app-icon.svg](docs/app-icon.svg)，啟動器實際套用 Android vector / adaptive-icon 資源。
 
 ## 發布 OTA
 

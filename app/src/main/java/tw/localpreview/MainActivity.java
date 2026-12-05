@@ -49,7 +49,7 @@ public final class MainActivity extends Activity {
     }
     int dp(float x){return Ui.dp(this,x);}
     @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putBoolean("selecting",selecting);long[] ids=new long[selected.size()];int i=0;for(long id:selected)ids[i++]=id;b.putLongArray("selected",ids);b.putString("page",pageName);b.putInt("step",guideStep);b.putBoolean("replay",guideReplay);}
-    @Override protected void onResume(){super.onResume();visible=true;AppState.observers.add(observer);reload();Updater.check(this,false);}
+    @Override protected void onResume(){super.onResume();Ui.applyScreenProtection(this);visible=true;AppState.observers.add(observer);reload();Updater.check(this,false);}
     @Override protected void onPause(){visible=false;AppState.observers.remove(observer);super.onPause();}
     @Override public void onBackPressed(){if(page!=null){if(pageName.equals("guide"))finishGuide();else home();}else if(selecting){selecting=false;selected.clear();renderSelection();}else super.onBackPressed();}
     void reload(){
@@ -80,8 +80,8 @@ public final class MainActivity extends Activity {
     void confirmDelete(){
         if(selecting && selected.isEmpty()){Toast.makeText(this,"請先選取紀錄",Toast.LENGTH_SHORT).show();return;}
         Set<Long> ids=new HashSet<>(selected);boolean all=!selecting;
-        new AlertDialog.Builder(this).setTitle(all?"清除全部預覽？":"清除所選 "+ids.size()+" 則？").setMessage("只清除本機預覽與對應通知，不會刪除 LINE 或 LINE WORKS 的聊天紀錄。")
-            .setNegativeButton("取消",null).setPositiveButton("清除",(d,w)->remove(ids,all)).show();
+        Ui.showDialog(this,new AlertDialog.Builder(this).setTitle(all?"清除全部預覽？":"清除所選 "+ids.size()+" 則？").setMessage("只清除本機預覽與對應通知，不會刪除 LINE 或 LINE WORKS 的聊天紀錄。")
+            .setNegativeButton("取消",null).setPositiveButton("清除",(d,w)->remove(ids,all)));
     }
     void remove(Set<Long> ids,boolean all){
         AppState.IO.execute(()->{try{if(all){VaultStore.get(this).clear();PreviewNotifications.clear(this);}else{VaultStore.get(this).remove(ids);for(long id:ids){PreviewNotifications.remove(this,id);PreviewNotifications.links.remove(id);}}AppState.changed();}catch(Exception e){AppState.failure(this);}});
@@ -110,10 +110,12 @@ public final class MainActivity extends Activity {
     void permissionStatus(TextView v,boolean enabled){v.setText(enabled?"● 已開啟":"○ 尚未開啟");v.setTextColor(enabled?Ui.MINT:0xffffc382);v.setPadding(0,dp(4),0,0);}
     void settingToggle(LinearLayout box,String title,String key,boolean fallback,int color){
         Switch s=new Switch(this);s.setText(title);s.setTextColor(color);s.setMinHeight(dp(52));s.setSwitchPadding(dp(8));s.setChecked(AppState.prefs(this).getBoolean(key,fallback));box.addView(s);
-        s.setOnCheckedChangeListener((v,on)->{AppState.prefs(this).edit().putBoolean(key,on).apply();if(key.equals("autoUpdate"))Updater.schedule(this);reload();});
+        s.setOnCheckedChangeListener((v,on)->{AppState.prefs(this).edit().putBoolean(key,on).apply();if(key.equals("autoUpdate"))Updater.schedule(this);if(key.equals(Ui.SCREEN_PROTECTION))Ui.refreshScreenProtection();reload();});
     }
     void settings(){
         guideStep=-1;guideReplay=false;LinearLayout panel=openPage("通知設定","settings");permissionCards(panel);
+        LinearLayout privacy=Ui.card(panel,"畫面隱私");settingToggle(privacy,"禁止截圖與螢幕錄影",Ui.SCREEN_PROTECTION,true,Ui.TEXT);
+        Ui.note(privacy,"預設開啟，保護預覽內容。關閉後可截圖或錄影，最近使用的 App 畫面也可能顯示內容；變更立即生效。");
         LinearLayout box=Ui.card(panel,"隱藏原通知");Ui.note(box,"收起原通知可能使桌面角標消失。想保留 LINE 的未讀數字，請關閉 LINE 開關。");
         settingToggle(box,"LINE","hide.LINE",false,Ui.LINE);settingToggle(box,"LINE WORKS","hide.LINE WORKS",false,Ui.WORKS);
         box=Ui.card(panel,"接收設定");settingToggle(box,"暫停接收新訊息","paused",false,Ui.TEXT);settingToggle(box,"LINE","capture.LINE",true,Ui.LINE);settingToggle(box,"LINE WORKS","capture.LINE WORKS",true,Ui.WORKS);
@@ -126,7 +128,7 @@ public final class MainActivity extends Activity {
         Ui.action(box,"隱私與版本",false,this::privacy);Ui.action(panel,"完成設定",true,this::home);
     }
     void privacy(){String version="";try{version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception ignored){}
-        new AlertDialog.Builder(this).setTitle("本機訊息預覽 "+version).setMessage("獨立開發，與 LINE、LINE WORKS 及 LinePreview 作者無隸屬關係。\n\n訊息、名稱與頭像以 AES-GCM 加密存於本機，金鑰由 Android Keystore 管理。最多 300 則，另保留最多 4096 筆去重雜湊。\n\n不讀取聯絡人、不使用廣告或分析 SDK、不上傳通知內容。網路只用於 kkbox2a/LocalMessagePreview 的 GitHub 更新查詢與下載；GitHub 可取得連線 IP 與技術資訊。\n\n通知存取權由 Android 授予，系統可交付廣泛的通知事件；程式立即篩選兩個來源。截圖與備份已停用。預覽通知仍會交給 Android 通知系統。\n\n卸載或清除 App 資料將失去預覽與金鑰。更新需經你確認安裝。").setPositiveButton("了解",null).show();
+        Ui.showDialog(this,new AlertDialog.Builder(this).setTitle("本機訊息預覽 "+version).setMessage("獨立開發，與 LINE、LINE WORKS 及 LinePreview 作者無隸屬關係。\n\n訊息、名稱與頭像以 AES-GCM 加密存於本機，金鑰由 Android Keystore 管理。最多 300 則，另保留最多 4096 筆去重雜湊。\n\n不讀取聯絡人、不使用廣告或分析 SDK、不上傳通知內容。網路只用於 kkbox2a/LocalMessagePreview 的 GitHub 更新查詢與下載；GitHub 可取得連線 IP 與技術資訊。\n\n通知存取權由 Android 授予，系統可交付廣泛的通知事件；程式立即篩選兩個來源。備份已停用；可在「畫面隱私」選擇是否禁止截圖與螢幕錄影。預覽通知仍會交給 Android 通知系統。\n\n卸載或清除 App 資料將失去預覽與金鑰。更新需經你確認安裝。").setPositiveButton("了解",null));
     }
     void finishGuide(){if(guideReplay){settings();return;}AppState.prefs(this).edit().putBoolean("welcomed",true).remove("guideStep").apply();home();}
     void showGuide(int index){

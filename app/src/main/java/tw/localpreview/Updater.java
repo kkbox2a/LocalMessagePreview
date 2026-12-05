@@ -71,7 +71,7 @@ final class Updater {
     }
     static void check(MainActivity activity,boolean manual){
         Context c=activity.getApplicationContext();
-        NETWORK.execute(()->{try{boolean found=checkNow(c,manual);AppState.MAIN.post(()->{if(!activity.visible || activity.isFinishing())return;activity.showUpdate();if(manual){if(found)new AlertDialog.Builder(activity).setTitle("有新版本").setMessage(AppState.prefs(c).getString("updateTag","")).setNegativeButton("稍後",null).setPositiveButton("下載更新",(d,w)->install(activity,AppState.prefs(c).getString("updateTag",""))).show();else toast(c,"目前已是最新版本");}});}catch(Exception e){if(manual)AppState.MAIN.post(()->toast(c,"無法查詢更新，請稍後再試。"));}});
+        NETWORK.execute(()->{try{boolean found=checkNow(c,manual);AppState.MAIN.post(()->{if(!activity.visible || activity.isFinishing())return;activity.showUpdate();if(manual){if(found)Ui.showDialog(activity,new AlertDialog.Builder(activity).setTitle("有新版本").setMessage(AppState.prefs(c).getString("updateTag","")).setNegativeButton("稍後",null).setPositiveButton("下載更新",(d,w)->install(activity,AppState.prefs(c).getString("updateTag",""))));else toast(c,"目前已是最新版本");}});}catch(Exception e){if(manual)AppState.MAIN.post(()->toast(c,"無法查詢更新，請稍後再試。"));}});
     }
     static boolean checkNow(Context c,boolean manual) throws Exception {
         if(!manual && (!AppState.prefs(c).getBoolean("autoUpdate",true) || snoozed(c)))return false;
