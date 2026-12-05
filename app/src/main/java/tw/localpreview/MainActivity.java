@@ -122,6 +122,7 @@ public final class MainActivity extends Activity {
         Ui.action(box,"開啟 App 資訊",false,()->Ui.launch(this,new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+getPackageName()))));
         Ui.action(box,"重新顯示保留的預覽通知",false,()->AppState.IO.execute(()->{try{for(Message m:VaultStore.get(this).recent())PreviewNotifications.post(this,m);}catch(Exception e){AppState.failure(this);}}));
         box=Ui.card(panel,"關於與更新");settingToggle(box,"自動檢查 GitHub 更新","autoUpdate",true,Ui.TEXT);Ui.action(box,"檢查更新",false,()->Updater.check(this,true));
+        if(AppState.prefs(this).getBoolean("updateScheduleError",false))Ui.note(box,"系統暫時無法安排背景檢查，仍可手動檢查更新。");
         Ui.action(box,"隱私與版本",false,this::privacy);Ui.action(panel,"完成設定",true,this::home);
     }
     void privacy(){String version="";try{version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception ignored){}

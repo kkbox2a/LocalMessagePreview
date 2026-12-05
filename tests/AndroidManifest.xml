@@ -5,4 +5,5 @@
     <instrumentation android:name="tw.localpreview.CaptureTests" android:targetPackage="tw.localpreview" android:functionalTest="true" />
     <instrumentation android:name="tw.localpreview.VisualTests" android:targetPackage="tw.localpreview" android:functionalTest="true" />
     <instrumentation android:name="tw.localpreview.OtaTests" android:targetPackage="tw.localpreview" android:functionalTest="true" />
+    <instrumentation android:name="tw.localpreview.FreshStartTests" android:targetPackage="tw.localpreview" android:functionalTest="true" />
 </manifest>

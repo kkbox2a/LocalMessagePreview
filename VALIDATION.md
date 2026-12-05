@@ -1,5 +1,20 @@
 # 驗證紀錄
 
+## v1.0.2 首次啟動閃退修正
+
+- 使用者回報 POCO F8 Ultra / Android 17 安裝後無法開啟。
+- 在 Android 15 全新設定下重現 v1.0.1 啟動閃退：`SecurityException: android.permission.ACCESS_NETWORK_STATE required for jobs with a connectivity constraint`，堆疊位於 `Updater.schedule` → `MainActivity.onCreate`。
+- 先前測試為隔離網路而停用自動更新，漏掉「初次安裝且預設啟用背景更新」路徑。v1.0.2 加入 `ACCESS_NETWORK_STATE`，並將排程失敗隔離，不讓選用的背景更新中止首頁。
+- `FreshStartTests` 不停用自動更新，檢查全新導覽、首頁、設定、網路條件的 12 小時更新排程，以及系統拒絕排程時的防護與恢復。
+- Android 17 / API 37 官方 AOSP x86_64 模擬器上，先實際啟動已發布 v1.0.1，重現相同的 `ACCESS_NETWORK_STATE` 例外；同簽章覆蓋安裝 v1.0.2 後冷啟動成功，完整 **15 項 FreshStartTests 通過**。Android 15 / API 35 亦確認修正後冷啟動與預設排程正常。
+- Android 17 額外重跑 **36 項 SmokeTests** 與 **11 項 CaptureTests** 全數通過，包含加密、去重、左滑及系統通知服務實際接收。
+- 權限要求亦見 [Android 官方 JobScheduler 相容性說明](https://developer.android.com/about/versions/14/behavior-changes-14#jobscheduler)。
+- APK 權限白名單已更新為四項：通知、網路、網路狀態、請求安裝更新。
+- Release 清理規則的六項測試通過，涵蓋只刪除舊 APK、保留非 APK 資產、新版缺檔／未上傳完成時停止、dry-run 不刪除，以及清理途中最新版改變時停止。
+- 尚未在使用者的 POCO F8 Ultra 實機測試；Android 17 相容性證據來自上述官方模擬器，不等同特定廠牌全部行為均已驗證。
+
+---
+
 ## v1.0.1 介面更新補驗
 
 - 在本次專用模擬器安裝原作者官方 v1.7.7 APK，先核對官方公布 SHA-256，再查看首頁、通知設定與三步導覽的實際結構。原 APK 僅作參考，未提交至本專案。

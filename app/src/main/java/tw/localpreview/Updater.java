@@ -21,9 +21,17 @@ final class Updater {
     static final ExecutorService NETWORK=Executors.newSingleThreadExecutor();
     static final java.util.concurrent.atomic.AtomicBoolean installing=new java.util.concurrent.atomic.AtomicBoolean();
     static void schedule(Context c){
-        JobScheduler scheduler=c.getSystemService(JobScheduler.class);
-        if(!AppState.prefs(c).getBoolean("autoUpdate",true)){scheduler.cancel(50);return;}
-        if(scheduler.getPendingJob(50)==null)scheduler.schedule(new JobInfo.Builder(50,new ComponentName(c,UpdateJob.class)).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPeriodic(12*HOUR).build());
+        // Background OTA is optional. Device policy or scheduler restrictions must not crash message previews.
+        try {
+            JobScheduler scheduler=c.getSystemService(JobScheduler.class);
+            if(scheduler==null){AppState.prefs(c).edit().putBoolean("updateScheduleError",true).apply();return;}
+            if(!AppState.prefs(c).getBoolean("autoUpdate",true)){scheduler.cancel(50);AppState.prefs(c).edit().putBoolean("updateScheduleError",false).apply();return;}
+            int result=JobScheduler.RESULT_SUCCESS;
+            if(scheduler.getPendingJob(50)==null)result=scheduler.schedule(new JobInfo.Builder(50,new ComponentName(c,UpdateJob.class)).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPeriodic(12*HOUR).build());
+            AppState.prefs(c).edit().putBoolean("updateScheduleError",result!=JobScheduler.RESULT_SUCCESS).apply();
+        } catch(SecurityException | IllegalArgumentException | IllegalStateException e) {
+            AppState.prefs(c).edit().putBoolean("updateScheduleError",true).apply();
+        }
     }
     static boolean snoozed(Context c){return AppState.prefs(c).getLong("snooze",0)>System.currentTimeMillis();}
     static void snooze(Context c){AppState.prefs(c).edit().putLong("snooze",System.currentTimeMillis()+48*HOUR).apply();c.getSystemService(NotificationManager.class).cancel("update",1);}

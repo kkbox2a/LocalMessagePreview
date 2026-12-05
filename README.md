@@ -32,6 +32,8 @@ Android 9+ 的 LINE / LINE WORKS 通知預覽工具。依 LinePreview v1.7.7 的
 
 通知存取權的系統授權範圍很廣；本 App 在接收事件後立即篩選兩個來源套件。撤回權限後停止接收。沒有聯絡人、簡訊、儲存空間、無障礙、Root 或裝置管理員權限。
 
+v1.0.2 已修正背景更新排程缺少網路狀態權限的啟動閃退。`ACCESS_NETWORK_STATE` 僅供 Android 排程器判斷連線條件，屬一般權限，不會出現額外授權視窗；不會因此讀取聊天內容。
+
 ## 安全與隱私
 
 訊息、名稱、時間、分類與頭像以 Android Keystore 管理的 AES-256-GCM 金鑰加密後寫入 App 私有 SQLite 資料庫。去重識別採 SHA-256；資料列數量與新增順序等中繼資料未加密。金鑰不隨 APK 發布，不能從 Keystore 匯出；硬體保護等級依裝置而異。
@@ -77,7 +79,9 @@ python verify.py
 
 1. 修改 Manifest 的 `versionName` 及遞增 `versionCode`，更新變更紀錄。
 2. 本機驗證後提交程式碼，建立相符的 `vX.Y.Z` tag 並推送。
-3. Actions 從原始碼編譯，使用 GitHub Secrets 裡的簽章，驗證後發布 APK 與 `SHA256SUMS`。
+3. Actions 從原始碼編譯，使用 GitHub Secrets 裡的簽章，驗證後發布 APK 與 `SHA256SUMS`。新版發布成功後自動清除其他 Releases 的舊 APK；只保留最新版 APK，歷史版本說明、校驗碼、標籤與原始碼仍保留。不再另外上傳含 APK 的 Actions artifact。
 4. 手機檢查更新，下載驗證後交給 Android 確認安裝。
 
 首次版本 `v1.0.0` 也由同一個 Actions 流程建置與發布。
+
+可用 `python prune-release-apks.py` 預覽清理清單；加上 `--apply` 才會執行。腳本先確認最新版 APK 與校驗碼存在，清理時再次確認最新版未改變，避免新版尚未發布成功就移除舊 APK。
