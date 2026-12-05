@@ -8,6 +8,7 @@
 - Android 17 回歸測試：**15 項 FreshStartTests**、**36 項 SmokeTests** 通過；編譯後 APK 權限白名單、簽章與對齊檢查通過，未增加權限。
 - 公開圖示預覽：`docs/app-icon.png`、`docs/app-icon-monochrome.png`；截圖設定預覽：`docs/screenshots/preview-screen-privacy.png`。截圖只含本次模擬器與合成資料。
 - 本輪實測為 Android 17 模擬器截圖；POCO 實機與螢幕錄影未另外操作驗證。
+- Actions 正式發布及舊 APK 清理成功，GitHub 僅保留 v1.0.3 APK。正式檔案下載後的權限、SHA-256 與原有簽章再次驗證通過；APK SHA-256：`85db828f28561589465f682400a72dd7784baf5c2d385878adf41880d46995c9`。
 
 ---
 
