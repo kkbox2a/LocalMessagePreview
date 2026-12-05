@@ -1,0 +1,35 @@
+# v1.0.0 驗證紀錄
+
+日期：2026-12-05。環境：本次專用 Android 15 / API 35 x86_64 AOSP 模擬器，WHPX 加速。只使用合成通知與資料；未登入真實 LINE / LINE WORKS 帳號，也未操作既有模擬器或實體手機。
+
+## 實際執行結果
+
+- `SmokeTests`：**36 項通過**。涵蓋 AES-GCM 讀寫、資料欄位不含測試訊息明文、Keystore 金鑰不可匯出、去重、刪除後防重播、300 則保留與淘汰通知 ID、一般與 MessagingStyle 通知解析、LINE WORKS 來源、摘要／通話排除、更新版本比較、HTTPS 主機白名單、不同簽章拒絕、首頁載入、截圖保護、短滑保留與過半左滑刪除。
+- `CaptureTests`：**11 項通過**。使用拋棄式測試來源套件產生兩則合成通知，由 Android 真正綁定的 NotificationListenerService 接收；確認來源、聊天室、頭像、群組欄位、逐則預覽通知、原通知開啟動作、批次重送去重與首頁顯示。
+- 對建置後 APK 執行 `verify.py`：套件名稱、最低與目標 SDK、三項權限白名單、非偵錯模式、備份停用、明文連線停用、未包含私鑰及程式原始檔、OTA 專案位置與 SHA-256 檢查通過。
+- `apksigner verify`：APK v3 簽章驗證通過；`zipalign` 驗證通過。
+- 人工檢視合成訊息的首頁渲染截圖，文字與操作區可讀。截圖只在測試 instrumentation 中暫時解除 FLAG_SECURE，正式程式保留保護。
+
+簽章憑證 SHA-256：
+
+```text
+37a29c42c943276722b5aabd53715aa75bb2bfaf7231c0b0714680748f6027d0
+```
+
+## 驗證邊界
+
+- 尚未在使用者手機或真實 LINE / LINE WORKS 通知上實測。廠商省電、權限介面、來源通知格式、已讀與角標行為仍需實機確認。
+- 測試涵蓋更新版本、主機與簽章判斷；首版尚沒有較高正式版本可進行完整 OTA 升級安裝測試。初次發布後需再確認 GitHub 正式 Release 查詢、資產下載、雜湊與簽章一致。
+- 這是自動化與程式檢查結果，並非第三方資安稽核或無漏洞保證。
+- 測試 APK 與合成來源 fixture 僅留在本機 `build/`，不發布至 Releases；不要安裝 fixture 到真實手機。
+
+## 重跑
+
+Windows 本機先建置正式 APK，再執行 `python test-build.py` 與 `python fixture-build.py`。只在獨立模擬器安裝測試 APK，允許預覽與 fixture 通知，授予預覽 App 的通知存取權。
+
+```text
+adb -s <本次專用模擬器> shell am instrument -w tw.localpreview.tests/tw.localpreview.SmokeTests
+adb -s <本次專用模擬器> shell am instrument -w tw.localpreview.tests/tw.localpreview.CaptureTests
+```
+
+第一組測試會清除該測試 App 資料表；第二組也會清除去重紀錄。因此不應在保存真實通知的裝置重跑。
