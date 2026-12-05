@@ -80,6 +80,10 @@ python verify.py
 
 v1.0.3 使用自行繪製的 Q 版微笑訊息小夥伴，搭配綠藍氣泡、腮紅與小愛心，提供 Android 自適應、圓形與單色主題圖示。向量設計稿為 [docs/app-icon.svg](docs/app-icon.svg)，啟動器實際套用 Android vector / adaptive-icon 資源。
 
+v1.0.4 另外為系統應用程式資訊頁提供各密度 PNG 圖示，桌面入口明確指定自適應圖示；兩者為相同的 Q 版設計。`resource-ids.txt` 固定資源編號，建置前清除舊的編譯資源 ZIP，避免跨版本資源變動或殘留。
+
+OTA 完成後會立即使舊的版本查詢快取、提醒通知與稍候狀態失效；即使離線，也不會把已安裝的相同或較舊版本顯示為新版。「關於與更新」直接顯示目前版本。
+
 ## 發布 OTA
 
 1. 修改 Manifest 的 `versionName` 及遞增 `versionCode`，更新變更紀錄。

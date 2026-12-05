@@ -50,7 +50,8 @@ public final class ScreenProtectionTests extends Instrumentation {
         runOnMainSync(()->{dialog[0].dismiss();recreated.finish();});Thread.sleep(300);waitForIdleSync();
         runOnMainSync(()->{main.home();expect(secure(main.getWindow()),"returning to home keeps protection enabled");main.finish();});
         MainActivity restarted=(MainActivity)startActivitySync(new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));waitForIdleSync();runOnMainSync(()->expect(secure(restarted.getWindow()),"enabled preference survives reopening app"));
-        Drawable icon=c.getPackageManager().getApplicationIcon(c.getPackageName());expect(icon instanceof AdaptiveIconDrawable,"installed launcher icon is adaptive");
+        Drawable appIcon=c.getPackageManager().getApplicationIcon(c.getPackageName());expect(appIcon instanceof BitmapDrawable,"application-info icon has a compatible raster resource");
+        Drawable icon=c.getPackageManager().getActivityInfo(new ComponentName(c,MainActivity.class),0).loadIcon(c.getPackageManager());expect(icon instanceof AdaptiveIconDrawable,"installed launcher icon is adaptive");
         Bitmap bitmap=Bitmap.createBitmap(512,512,Bitmap.Config.ARGB_8888);icon.setBounds(0,0,512,512);icon.draw(new Canvas(bitmap));save(c,bitmap,"preview-app-icon");
         int green=0,blue=0;for(int y=0;y<512;y++)for(int x=0;x<512;x++){int color=bitmap.getPixel(x,y);if(Color.green(color)>180 && Color.red(color)>80 && Color.blue(color)<100)green++;if(Color.blue(color)>180 && Color.red(color)<100 && Color.green(color)>100)blue++;}
         expect(green>1000 && blue>1000,"launcher icon renders both green and blue bubbles");

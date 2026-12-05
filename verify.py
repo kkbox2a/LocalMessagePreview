@@ -17,6 +17,7 @@ assert permissions==expected,(permissions,expected)
 assert "package: name='tw.localpreview'" in badging
 assert "minSdkVersion:'28'" in badging and "targetSdkVersion:'35'" in badging
 assert 'application-debuggable' not in badging
+assert "launchable-activity: name='tw.localpreview.MainActivity'" in badging and "res/mipmap-anydpi-v33/ic_launcher_q.xml" in badging
 tree=call(aapt,'dump','xmltree','--file','AndroidManifest.xml',apk)
 for attribute in ('allowBackup','usesCleartextTraffic'):
     assert re.search(r'android:'+attribute+r'[^\n]*=false',tree) or re.search(r'android:'+attribute+r'[^\n]*0x0\b',tree),tree
@@ -27,6 +28,14 @@ with zipfile.ZipFile(apk) as z:
     for forbidden in (b'firebase',b'com/google/android/gms/ads',b'api.line.me',b'buymeacoffee',b'Arvincreator/'):
         assert forbidden not in dex,forbidden
     assert b'https://api.github.com/repos/' in dex and b'kkbox2a/LocalMessagePreview' in dex
+    for density in ('mdpi','hdpi','xhdpi','xxhdpi','xxxhdpi'):
+        assert any(n.startswith('res/mipmap-'+density) and n.endswith('/ic_app_legacy.png') for n in names),density
+    assert 'res/drawable/ic_app.xml' not in names, 'Obsolete icon retained in compiled resources'
+resources=call(aapt,'dump','resources',apk)
+for line in (root/'resource-ids.txt').read_text().splitlines():
+    if not line.strip():continue
+    name,value=line.split(' = ')
+    assert 'resource '+value+' '+name.split(':',1)[1] in resources,line
 digest=hashlib.sha256(apk.read_bytes()).hexdigest()
 assert (root/'release/SHA256SUMS').read_text().strip()==digest+'  '+apk.name
 print('PASS compiled APK: identity, SDK 28/35, exact permission allowlist, release/non-debuggable, backups disabled, cleartext disabled, no signing material, update repository, SHA-256')

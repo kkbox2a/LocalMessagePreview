@@ -1,0 +1,9 @@
+tw.localpreview:mipmap/ic_launcher_q = 0x7f030002
+tw.localpreview:color/icon_background = 0x7f010000
+tw.localpreview:drawable/ic_launcher_foreground = 0x7f020000
+tw.localpreview:drawable/ic_launcher_monochrome = 0x7f020001
+tw.localpreview:drawable/ic_notification = 0x7f020002
+tw.localpreview:mipmap/ic_app_legacy = 0x7f030001
+tw.localpreview:mipmap/ic_launcher = 0x7f030000
+tw.localpreview:style/AppTheme = 0x7f040000
+tw.localpreview:xml/network_security = 0x7f050000

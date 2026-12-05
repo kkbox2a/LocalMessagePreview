@@ -21,7 +21,7 @@ public final class MainActivity extends Activity {
     final SimpleDateFormat day=new SimpleDateFormat("yyyy/MM/dd",Locale.TAIWAN),clock=new SimpleDateFormat("HH:mm",Locale.TAIWAN);
 
     @Override public void onCreate(Bundle state){
-        super.onCreate(state);PreviewNotifications.setup(this);root=Ui.screen(this);
+        super.onCreate(state);Updater.reconcileInstalledVersion(this);PreviewNotifications.setup(this);root=Ui.screen(this);
         toolbar=new LinearLayout(this);toolbar.setGravity(Gravity.CENTER_VERTICAL);toolbar.setPadding(0,dp(14),0,dp(8));root.addView(toolbar);
         heading=Ui.text(this,"訊息預覽",30,Ui.TEXT);heading.setTypeface(null,Typeface.BOLD);toolbar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
         select=Ui.button(this,"選取",()->{selecting=!selecting;selected.clear();renderSelection();});toolbar.addView(select);
@@ -65,7 +65,7 @@ public final class MainActivity extends Activity {
     }
     boolean hasAccess(){return PreviewNotifications.manager(this).isNotificationListenerAccessGranted(new ComponentName(this,CaptureService.class));}
     void showUpdate(){
-        banner.removeAllViews();String tag=AppState.prefs(this).getString("updateTag","");
+        banner.removeAllViews();String tag=Updater.availableTag(this);
         banner.setVisibility(page==null?View.VISIBLE:View.GONE);if(tag.isEmpty() || Updater.snoozed(this))return;
         LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(10),dp(4),dp(4),dp(4));row.setBackground(Ui.outline(this,0xff20251b,Ui.MINT,12));banner.addView(row);
         row.addView(Ui.text(this,"有新版本 "+tag,15,Ui.MINT),new LinearLayout.LayoutParams(0,-2,1));row.addView(Ui.button(this,"更新",()->Updater.install(this,tag)));row.addView(Ui.button(this,"稍候",()->{Updater.snooze(this);showUpdate();}));
@@ -123,7 +123,7 @@ public final class MainActivity extends Activity {
         Ui.note(box,"Android 側載限制、電池省電設定，都可能影響通知權限與背景接收。");
         Ui.action(box,"開啟 App 資訊",false,()->Ui.launch(this,new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+getPackageName()))));
         Ui.action(box,"重新顯示保留的預覽通知",false,()->AppState.IO.execute(()->{try{for(Message m:VaultStore.get(this).recent())PreviewNotifications.post(this,m);}catch(Exception e){AppState.failure(this);}}));
-        box=Ui.card(panel,"關於與更新");settingToggle(box,"自動檢查 GitHub 更新","autoUpdate",true,Ui.TEXT);Ui.action(box,"檢查更新",false,()->Updater.check(this,true));
+        box=Ui.card(panel,"關於與更新");Ui.note(box,"目前版本 "+Updater.installedVersion(this));settingToggle(box,"自動檢查 GitHub 更新","autoUpdate",true,Ui.TEXT);Ui.action(box,"檢查更新",false,()->Updater.check(this,true));
         if(AppState.prefs(this).getBoolean("updateScheduleError",false))Ui.note(box,"系統暫時無法安排背景檢查，仍可手動檢查更新。");
         Ui.action(box,"隱私與版本",false,this::privacy);Ui.action(panel,"完成設定",true,this::home);
     }

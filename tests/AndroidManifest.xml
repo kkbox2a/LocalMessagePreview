@@ -7,4 +7,7 @@
     <instrumentation android:name="tw.localpreview.OtaTests" android:targetPackage="tw.localpreview" android:functionalTest="true" />
     <instrumentation android:name="tw.localpreview.FreshStartTests" android:targetPackage="tw.localpreview" android:functionalTest="true" />
     <instrumentation android:name="tw.localpreview.ScreenProtectionTests" android:targetPackage="tw.localpreview" android:functionalTest="true" />
+    <instrumentation android:name="tw.localpreview.OtaUpgradeProbe" android:targetPackage="tw.localpreview" android:functionalTest="true" />
+    <instrumentation android:name="tw.localpreview.RenderLegacyIcons" android:targetPackage="tw.localpreview" android:functionalTest="true" />
+    <instrumentation android:name="tw.localpreview.UpdateCacheTests" android:targetPackage="tw.localpreview" android:functionalTest="true" />
 </manifest>

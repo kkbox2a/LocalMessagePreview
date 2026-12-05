@@ -20,6 +20,30 @@ final class Updater {
     static final long HOUR=3600000L;
     static final ExecutorService NETWORK=Executors.newSingleThreadExecutor();
     static final java.util.concurrent.atomic.AtomicBoolean installing=new java.util.concurrent.atomic.AtomicBoolean();
+    static String installedVersion(Context c){
+        try{return c.getPackageManager().getPackageInfo(c.getPackageName(),0).versionName;}
+        catch(PackageManager.NameNotFoundException e){return "";}
+    }
+    static synchronized void reconcileInstalledVersion(Context c){
+        try{
+            PackageInfo self=c.getPackageManager().getPackageInfo(c.getPackageName(),0);
+            android.content.SharedPreferences prefs=AppState.prefs(c);
+            if(prefs.getLong("updateInstalledCode",-1)!=self.getLongVersionCode()){
+                prefs.edit().putLong("updateInstalledCode",self.getLongVersionCode()).putLong("updateChecked",0)
+                    .remove("updateTag").remove("updateNotified").remove("snooze").apply();
+                c.getSystemService(NotificationManager.class).cancel("update",1);
+            }
+        }catch(PackageManager.NameNotFoundException ignored){}
+    }
+    static synchronized String availableTag(Context c){
+        String tag=AppState.prefs(c).getString("updateTag","");if(tag.isEmpty())return "";
+        String local=installedVersion(c);
+        if(local.isEmpty() || !newer(tag,local)){
+            AppState.prefs(c).edit().remove("updateTag").remove("updateNotified").apply();
+            c.getSystemService(NotificationManager.class).cancel("update",1);return "";
+        }
+        return tag;
+    }
     static void schedule(Context c){
         // Background OTA is optional. Device policy or scheduler restrictions must not crash message previews.
         try {
@@ -71,21 +95,23 @@ final class Updater {
     }
     static void check(MainActivity activity,boolean manual){
         Context c=activity.getApplicationContext();
-        NETWORK.execute(()->{try{boolean found=checkNow(c,manual);AppState.MAIN.post(()->{if(!activity.visible || activity.isFinishing())return;activity.showUpdate();if(manual){if(found)Ui.showDialog(activity,new AlertDialog.Builder(activity).setTitle("有新版本").setMessage(AppState.prefs(c).getString("updateTag","")).setNegativeButton("稍後",null).setPositiveButton("下載更新",(d,w)->install(activity,AppState.prefs(c).getString("updateTag",""))));else toast(c,"目前已是最新版本");}});}catch(Exception e){if(manual)AppState.MAIN.post(()->toast(c,"無法查詢更新，請稍後再試。"));}});
+        NETWORK.execute(()->{try{boolean found=checkNow(c,manual);AppState.MAIN.post(()->{if(!activity.visible || activity.isFinishing())return;activity.showUpdate();String tag=availableTag(c);if(manual){if(found && !tag.isEmpty())Ui.showDialog(activity,new AlertDialog.Builder(activity).setTitle("有新版本").setMessage(tag).setNegativeButton("稍後",null).setPositiveButton("下載更新",(d,w)->install(activity,tag)));else toast(c,"目前已是最新版本");}});}catch(Exception e){if(manual)AppState.MAIN.post(()->toast(c,"無法查詢更新，請稍後再試。"));}});
     }
     static boolean checkNow(Context c,boolean manual) throws Exception {
+        reconcileInstalledVersion(c);
+        String cached=availableTag(c);
         if(!manual && (!AppState.prefs(c).getBoolean("autoUpdate",true) || snoozed(c)))return false;
         long last=AppState.prefs(c).getLong("updateChecked",0);
-        if(!manual && System.currentTimeMillis()-last<HOUR)return !AppState.prefs(c).getString("updateTag","").isEmpty();
+        if(!manual && System.currentTimeMillis()-last<HOUR)return !cached.isEmpty();
         JSONObject j=release();String tag=j.getString("tag_name");
         PackageInfo self=c.getPackageManager().getPackageInfo(c.getPackageName(),0);
         boolean found=newer(tag,self.versionName);
         if(found){asset(j,ASSET+tag.substring(1)+".apk");asset(j,"SHA256SUMS");}
         android.content.SharedPreferences.Editor editor=AppState.prefs(c).edit().putLong("updateChecked",System.currentTimeMillis()).putString("updateTag",found?tag:"");
-        if(manual)editor.remove("snooze");editor.apply();AppState.changed();return found;
+        if(manual)editor.remove("snooze");synchronized(Updater.class){editor.apply();}AppState.changed();return found;
     }
     static void notifyUpdate(Context c){
-        if(snoozed(c))return;String tag=AppState.prefs(c).getString("updateTag","");
+        String tag=availableTag(c);if(snoozed(c))return;
         if(tag.isEmpty() || tag.equals(AppState.prefs(c).getString("updateNotified","")))return;
         NotificationManager m=c.getSystemService(NotificationManager.class);m.createNotificationChannel(new NotificationChannel("updates","版本更新",NotificationManager.IMPORTANCE_DEFAULT));
         PendingIntent pi=PendingIntent.getActivity(c,70,new Intent(c,MainActivity.class),PendingIntent.FLAG_IMMUTABLE);
@@ -93,6 +119,7 @@ final class Updater {
     }
     static void install(MainActivity a,String tag){
         if(!tag.matches("v[0-9]{1,6}\\.[0-9]{1,6}\\.[0-9]{1,6}")){toast(a,"版本格式不正確");return;}
+        if(!newer(tag,installedVersion(a))){availableTag(a);a.showUpdate();toast(a,"已安裝此版本或更新的版本");return;}
         if(!a.getPackageManager().canRequestPackageInstalls()){toast(a,"請允許本 App 安裝更新，返回後再按更新。");Ui.launch(a,new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+a.getPackageName())));return;}
         if(!installing.compareAndSet(false,true)){toast(a,"更新下載中，請稍候");return;}
         toast(a,"正在下載並驗證更新…");NETWORK.execute(()->download(a,tag));

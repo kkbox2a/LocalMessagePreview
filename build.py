@@ -45,9 +45,13 @@ def build():
         folder=out/name
         if folder.exists(): shutil.rmtree(folder)
         folder.mkdir()
+    # aapt2 can append to an existing compiled ZIP; remove stale resources from older builds.
+    for name in ('resources.zip','resources.apk','unsigned.apk','aligned.apk','classes.jar'):
+        (out/name).unlink(missing_ok=True)
     run([aapt, 'compile', '--dir', ROOT/'app/src/main/res', '-o', out/'resources.zip'])
     run([aapt, 'link', '-o', out/'resources.apk', '-I', android, '--manifest', ROOT/'app/src/main/AndroidManifest.xml',
-         '--java', out/'generated', '--min-sdk-version','28','--target-sdk-version','35',out/'resources.zip'])
+         '--java', out/'generated', '--min-sdk-version','28','--target-sdk-version','35',
+         '--stable-ids',ROOT/'resource-ids.txt','--emit-ids',out/'resource-ids.txt',out/'resources.zip'])
     sources=list((ROOT/'app/src/main/java').rglob('*.java'))+list((out/'generated').rglob('*.java'))
     # javac argument file avoids Windows command length limits and preserves Unicode paths.
     arguments=['-encoding','UTF-8','--release','8','-classpath',str(android),'-d',str(out/'classes')]+[str(p) for p in sources]
