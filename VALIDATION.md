@@ -7,7 +7,8 @@
 - Android 17 / API 37 模擬器以 1.0.4 覆蓋安裝 1.0.5（同簽章、不影響資料）後 **7 項 ListenerRebindTests 通過**：角色授權後服務連線、stale 狀態顯示警告、存取權仍維持開啟、點一下進入設定並請求重新綁定、警告文字與實際連線狀態一致。
 - 最終回歸：**15 項 FreshStartTests**、**18 項 UpdateCacheTests**、**21 項 ScreenProtectionTests**、**11 項 CaptureTests** 全數通過。
 - 實測侷限：AOSP 對「已綁定」服務執行重新綁定是 no-op，模擬器無法重現 HyperOS 的真 stale 狀態；實際喚回效果需 HyperOS 實機確認。
-- 正式 APK 以原正式簽章簽署，憑證 SHA-256 與歷版一致：`37a29c42c943276722b5aabd53715aa75bb2bfaf7231c0b0714680748f6027d0`。APK SHA-256：`9a6e2b758a9d1c03225ac95415d4f5bd0eeb2cd6a9bf4790231d066c1f28aa9a`。GitHub 發布與舊 APK 清理待使用者確認後執行。
+- 正式 APK 以原正式簽章簽署，憑證 SHA-256 與歷版一致：`37a29c42c943276722b5aabd53715aa75bb2bfaf7231c0b0714680748f6027d0`。
+- **正式發布實測通過**：Actions（run 47599317261）建置成功並發布 v1.0.5 為 Latest；下載正式 APK 重新驗證 `apksigner verify` 通過、憑證指紋與歷版一致、SHA-256：`1c0fdcbc7f8bc1a3dac43e7abbc633f8c47d03c49a065f92e6b7a05d31bdd044`（與 GitHub 資產摘要一致；CI 與本機建置位元組不同屬正常，以簽章指紋為準）。舊版 Release 僅剩 SHA256SUMS，歷史說明與原始碼標籤保留。
 
 ---
 
