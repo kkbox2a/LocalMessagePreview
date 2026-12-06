@@ -1,5 +1,15 @@
 # 驗證紀錄
 
+## v1.0.8 安裝後清除快取安裝套件
+
+- 使用者提問：App 內更新安裝後，更新包會不會自動刪除？查證結果：下載暫存 `update-*.part` 於 finally 必刪，但 `verified-update.apk` 交給系統安裝器後無任何刪除邏輯，會滯留快取目錄（約 75 KB）直到下次更新覆寫或系統回收。
+- 修正：`reconcileInstalledVersion()` 偵測版本切換（`updateInstalledCode` ≠ 現行 versionCode）時先刪除 `cacheDir/verified-update.apk`。此點涵蓋「App 內更新完成」「adb／手動蓋裝」「舊版升級首跑」三種進入方式，歷版殘留同樣在首跑時清掉；檔名固定，不會有多份散落在各處。
+- Android 17 / API 37：**31 項 UpdateCacheTests 通過**——新增 3 項（殘留檔建立確在、版本切換 reconcile 後檔案消失、`updateInstalledCode` 對齊現行版號）。
+- 回歸備註：ListenerRebindTests「listener binds after role grant」曾在一次中斷殘留狀態下偶發失敗，單獨重跑 PASS 7；其餘 Capture 11／FreshStart 15／ScreenProtection 21／SoundStatus 9／Smoke 36 全綠，與本次改動（僅 reconcile 刪檔）無因果。
+- 建置坑：測試鏈 `python test-build.py | tail -1` 會把 javac 失敗的非零 Exit code 吃進 pipe 讓鏈續跑裝舊 tests.apk，必須 `set -o pipefail`；`AlertDialog` 測試誤用不存在之 `PackageUpdated.current()`，該檔已有 `long code` 變數可直接比對。
+
+---
+
 ## v1.0.7 更新視窗附帶更新說明
 
 - 使用者需求：App 內檢查到新版本時，彈出視窗直接附上更新內容，不必到 GitHub 查看。
