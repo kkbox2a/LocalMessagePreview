@@ -30,7 +30,9 @@ Android 9+ 的 LINE / LINE WORKS 通知預覽工具。依 LinePreview v1.7.7 的
 
 1. 從此專案 Releases 下載最新 `LocalMessagePreview-X.Y.Z.apk`，在手機確認允許該下載來源安裝。
 2. 開啟「本機訊息預覽」→「設定」→授予通知存取權。
-3. Android 13 以上若側載 App 的通知存取權被阻擋，到系統「App 資訊」右上角選單允許「受限制的設定」，再返回授權。各品牌路徑可能不同。
+3. Android 13 以上若側載 App 的通知存取權被阻擋，到系統「App 資訊」選單允許「受限制的設定」，再返回授權。各品牌路徑不同：多數 Android 手機在「App 資訊」右上角選單內；POCO / HyperOS（如 F8 Ultra，HyperOS 4.0）則在「App 資訊」頁面**最底下**的「進階設定」區，直接把「允許受限制的設定」開關轉為開啟即可。
+
+   ![HyperOS 受限制的設定位置在頁面最底下的進階設定區](docs/screenshots/hyperos-restricted-settings.png)
 4. 允許本 App 顯示通知，並在 LINE / LINE WORKS 開啟通知與訊息內容預覽。
 5. 回到主畫面，請朋友傳送新訊息測試。背景接收若中斷，檢查系統電池限制。
 
