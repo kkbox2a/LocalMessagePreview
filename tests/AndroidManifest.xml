@@ -11,4 +11,5 @@
     <instrumentation android:name="tw.localpreview.RenderLegacyIcons" android:targetPackage="tw.localpreview" android:functionalTest="true" />
     <instrumentation android:name="tw.localpreview.UpdateCacheTests" android:targetPackage="tw.localpreview" android:functionalTest="true" />
     <instrumentation android:name="tw.localpreview.ListenerRebindTests" android:targetPackage="tw.localpreview" android:functionalTest="true" />
+    <instrumentation android:name="tw.localpreview.SoundStatusTests" android:targetPackage="tw.localpreview" android:functionalTest="true" />
 </manifest>

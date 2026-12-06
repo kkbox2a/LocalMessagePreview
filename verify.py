@@ -12,7 +12,7 @@ def call(*cmd):
 apk=max((root/'release').glob('*.apk'),key=lambda p:p.stat().st_mtime)
 badging=call(aapt,'dump','badging',apk)
 permissions=set(re.findall(r"uses-permission: name='([^']+)'",badging))
-expected={'android.permission.INTERNET','android.permission.ACCESS_NETWORK_STATE','android.permission.POST_NOTIFICATIONS','android.permission.REQUEST_INSTALL_PACKAGES'}
+expected={'android.permission.INTERNET','android.permission.ACCESS_NETWORK_STATE','android.permission.POST_NOTIFICATIONS','android.permission.VIBRATE','android.permission.REQUEST_INSTALL_PACKAGES'}
 assert permissions==expected,(permissions,expected)
 assert "package: name='tw.localpreview'" in badging
 assert "minSdkVersion:'28'" in badging and "targetSdkVersion:'35'" in badging

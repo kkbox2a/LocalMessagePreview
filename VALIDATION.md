@@ -1,5 +1,19 @@
 # 驗證紀錄
 
+## v1.0.6 提示聲與震動狀態及 OTA 快取自癒
+
+- 研究參考專案 LinePreview 1.7.8（反編譯 diff）：其預設通道為 DEFAULT 重要性（會響）、震動開關為裝飾（不寫入通道）、聲音開關寫死 `DEFAULT_ALL` 無條件覆寫使用者通道、設定頁顯示寫死「已開啟」與實際通道狀態無關。四項全數排除，未納入。
+- 新增設定頁「聲音與震動」卡片：顯示「訊息預覽」通道實際狀態（`PreviewNotifications.soundOn/vibrationOn`），提供「調整聲音與震動」跳系統通道設定；提示音與震動一律由使用者在系統掌控，App 永不覆寫既有通道。
+- 新安裝首建通道改 DEFAULT 重要性並啟用震動（原 LOW 靜默）；`setup()` 改為既有通道直接回傳、不再覆寫（修復升級覆蓋使用者設定的疑慮）。既有使用者升級後保持原狀，由設定頁自行調整。
+- OTA 快取自癒：下載快取缺檔或 SHA-256 不符時自動刪除損壞快取、重置下載進度並記一次警告（`UpdateCacheTests` 由 17 擴至 **18 項通過**，新增缺檔自癒檢查）。
+- Android 17 / API 37：**10 項 SoundStatusTests 通過**——重複 setup 前後通道重要性與提示音完全不變、低重要性不誤判為已開啟、設定頁顯示與通道實態一致、離開設定頁釋放引用。
+- 測試揪出並修復兩個真實缺陷：由「完成設定」按鈕進入設定頁時聲音/震動狀態永不更新（`updatePermissions()` 在卡片建立前執行）；`home()` 未釋放聲音/震動 TextView 引用。
+- 真機驗證：乾淨安裝後通道實態 `mImportance=3`、`mSound=content://settings/system/notification_sound`、`mVibrationEnabled=true`；設定頁顯示「聲音與震動 ● 已開啟 ● 已開啟」（uiautomator 讀取；FLAG_SECURE 使截圖全黑屬預期）。
+- 最終回歸：**108 項**（Capture 11／FreshStart 15／UpdateCache 18／ScreenProtection 21／ListenerRebind 7／Smoke 36／SoundStatus 10）全數通過；`verify.py` 全綠（身份、權限白名單、非 debuggable、簽章材料、SHA-256）。
+- 實測侷限：震動與提示聲的「實際聆聽／手感」無法在模擬器驗證，僅能驗證通道旗標與顯示邏輯。
+
+---
+
 ## v1.0.5 更新後通知服務重新綁定（HyperOS 停止收訊修正）
 
 - 使用者回報：OTA 更新 1.0.4 並重開機後不再收到 LINE 訊息，把通知存取權關掉重開才恢復。比對 v1.0.3→v1.0.4 差異，通知擷取鏈零改動，判定為 HyperOS 在套件替換與重開機後保留通知存取條目、但系統未重新綁定 CaptureService（stale binding），並非新版本回歸缺陷。

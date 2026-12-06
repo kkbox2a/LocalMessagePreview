@@ -13,7 +13,7 @@ import java.util.*;
 import java.text.SimpleDateFormat;
 
 public final class MainActivity extends Activity {
-    LinearLayout root,toolbar,banner; TextView status,count,heading,accessState,notificationState; Button select;
+    LinearLayout root,toolbar,banner; TextView status,count,heading,accessState,notificationState,soundState,vibrationState; Button select;
     ListView list; Feed feed; final List<Message> messages=new ArrayList<>();final List<Object> entries=new ArrayList<>();
     final Set<Long> selected=new HashSet<>();boolean selecting,visible;int generation;
     ScrollView page;String pageName="";int guideStep=-1;boolean guideReplay;
@@ -52,7 +52,7 @@ public final class MainActivity extends Activity {
     }
     int dp(float x){return Ui.dp(this,x);}
     @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putBoolean("selecting",selecting);long[] ids=new long[selected.size()];int i=0;for(long id:selected)ids[i++]=id;b.putLongArray("selected",ids);b.putString("page",pageName);b.putInt("step",guideStep);b.putBoolean("replay",guideReplay);}
-    @Override protected void onResume(){super.onResume();Ui.applyScreenProtection(this);visible=true;AppState.observers.add(observer);reload();Updater.check(this,false);}
+    @Override protected void onResume(){super.onResume();Ui.applyScreenProtection(this);visible=true;AppState.observers.add(observer);updatePermissions();reload();Updater.check(this,false);}
     @Override protected void onPause(){visible=false;AppState.observers.remove(observer);super.onPause();}
     @Override public void onBackPressed(){if(page!=null){if(pageName.equals("guide"))finishGuide();else home();}else if(selecting){selecting=false;selected.clear();renderSelection();}else super.onBackPressed();}
     void reload(){
@@ -91,13 +91,13 @@ public final class MainActivity extends Activity {
         selecting=false;selected.clear();renderSelection();
     }
     LinearLayout openPage(String title,String name){
-        if(page!=null)root.removeView(page);accessState=null;notificationState=null;
+        if(page!=null)root.removeView(page);accessState=null;notificationState=null;soundState=null;vibrationState=null;
         for(int i=0;i<root.getChildCount();i++)root.getChildAt(i).setVisibility(View.GONE);
         pageName=name;page=new ScrollView(this);page.setFillViewport(false);root.addView(page,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout panel=Ui.column(this);panel.setPadding(0,dp(16),0,dp(24));page.addView(panel);
         TextView titleView=Ui.text(this,title,30,Ui.TEXT);titleView.setTypeface(null,Typeface.BOLD);panel.addView(titleView);return panel;
     }
-    void home(){if(page!=null)root.removeView(page);page=null;pageName="";guideStep=-1;guideReplay=false;accessState=null;notificationState=null;toolbar.setVisibility(View.VISIBLE);list.setVisibility(View.VISIBLE);reload();}
+    void home(){if(page!=null)root.removeView(page);page=null;pageName="";guideStep=-1;guideReplay=false;accessState=null;notificationState=null;soundState=null;vibrationState=null;toolbar.setVisibility(View.VISIBLE);list.setVisibility(View.VISIBLE);reload();}
     void permissionCards(LinearLayout panel){
         LinearLayout card=Ui.card(panel,"通知存取權");accessState=Ui.text(this,"",14,Ui.MINT);card.addView(accessState);
         Ui.note(card,"開啟後才能從 LINE 與 LINE WORKS 的新通知建立預覽。");
@@ -109,7 +109,7 @@ public final class MainActivity extends Activity {
             else Ui.launch(this,new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));
         });updatePermissions();
     }
-    void updatePermissions(){if(accessState!=null)permissionStatus(accessState,hasAccess());if(notificationState!=null)permissionStatus(notificationState,PreviewNotifications.ready(this));}
+    void updatePermissions(){if(accessState!=null)permissionStatus(accessState,hasAccess());if(notificationState!=null)permissionStatus(notificationState,PreviewNotifications.ready(this));if(soundState!=null)permissionStatus(soundState,PreviewNotifications.soundOn(this));if(vibrationState!=null)permissionStatus(vibrationState,PreviewNotifications.vibrationOn(this));}
     void permissionStatus(TextView v,boolean enabled){v.setText(enabled?"● 已開啟":"○ 尚未開啟");v.setTextColor(enabled?Ui.MINT:0xffffc382);v.setPadding(0,dp(4),0,0);}
     void settingToggle(LinearLayout box,String title,String key,boolean fallback,int color){
         Switch s=new Switch(this);s.setText(title);s.setTextColor(color);s.setMinHeight(dp(52));s.setSwitchPadding(dp(8));s.setChecked(AppState.prefs(this).getBoolean(key,fallback));box.addView(s);
@@ -119,7 +119,12 @@ public final class MainActivity extends Activity {
         guideStep=-1;guideReplay=false;LinearLayout panel=openPage("通知設定","settings");permissionCards(panel);
         LinearLayout privacy=Ui.card(panel,"畫面隱私");settingToggle(privacy,"禁止截圖與螢幕錄影",Ui.SCREEN_PROTECTION,true,Ui.TEXT);
         Ui.note(privacy,"預設開啟，保護預覽內容。關閉後可截圖或錄影，最近使用的 App 畫面也可能顯示內容；變更立即生效。");
-        LinearLayout box=Ui.card(panel,"隱藏原通知");Ui.note(box,"收起原通知可能使桌面角標消失。想保留 LINE 的未讀數字，請關閉 LINE 開關。");
+        LinearLayout box=Ui.card(panel,"聲音與震動");
+        soundState=Ui.text(this,"",14,Ui.MINT);box.addView(soundState);
+        vibrationState=Ui.text(this,"",14,Ui.MINT);box.addView(vibrationState);
+        Ui.note(box,"新安裝的預設會響並震動；曾手動調過的設定由你保有。提示聲與震動跟系統「訊息預覽」通道設定，關閉後仍可收到無聲預覽。");
+        Ui.action(box,"調整聲音與震動",false,()->{if(PreviewNotifications.manager(this).areNotificationsEnabled())Ui.launch(this,new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()).putExtra(Settings.EXTRA_CHANNEL_ID,PreviewNotifications.CHANNEL));else Ui.launch(this,new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));});
+        box=Ui.card(panel,"隱藏原通知");Ui.note(box,"收起原通知可能使桌面角標消失。想保留 LINE 的未讀數字，請關閉 LINE 開關。");
         settingToggle(box,"LINE","hide.LINE",false,Ui.LINE);settingToggle(box,"LINE WORKS","hide.LINE WORKS",false,Ui.WORKS);
         box=Ui.card(panel,"接收設定");settingToggle(box,"暫停接收新訊息","paused",false,Ui.TEXT);settingToggle(box,"LINE","capture.LINE",true,Ui.LINE);settingToggle(box,"LINE WORKS","capture.LINE WORKS",true,Ui.WORKS);
         box=Ui.card(panel,"使用說明");Ui.action(box,"重看使用導覽",false,()->{guideReplay=true;showGuide(0);});
@@ -128,7 +133,7 @@ public final class MainActivity extends Activity {
         Ui.action(box,"重新顯示保留的預覽通知",false,()->AppState.IO.execute(()->{try{for(Message m:VaultStore.get(this).recent())PreviewNotifications.post(this,m);}catch(Exception e){AppState.failure(this);}}));
         box=Ui.card(panel,"關於與更新");Ui.note(box,"目前版本 "+Updater.installedVersion(this));settingToggle(box,"自動檢查 GitHub 更新","autoUpdate",true,Ui.TEXT);Ui.action(box,"檢查更新",false,()->Updater.check(this,true));
         if(AppState.prefs(this).getBoolean("updateScheduleError",false))Ui.note(box,"系統暫時無法安排背景檢查，仍可手動檢查更新。");
-        Ui.action(box,"隱私與版本",false,this::privacy);Ui.action(panel,"完成設定",true,this::home);
+        Ui.action(box,"隱私與版本",false,this::privacy);Ui.action(panel,"完成設定",true,this::home);updatePermissions();
     }
     void privacy(){String version="";try{version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception ignored){}
         Ui.showDialog(this,new AlertDialog.Builder(this).setTitle("本機訊息預覽 "+version).setMessage("獨立開發，與 LINE、LINE WORKS 及 LinePreview 作者無隸屬關係。\n\n訊息、名稱與頭像以 AES-GCM 加密存於本機，金鑰由 Android Keystore 管理。最多 300 則，另保留最多 4096 筆去重雜湊。\n\n不讀取聯絡人、不使用廣告或分析 SDK、不上傳通知內容。網路只用於 kkbox2a/LocalMessagePreview 的 GitHub 更新查詢與下載；GitHub 可取得連線 IP 與技術資訊。\n\n通知存取權由 Android 授予，系統可交付廣泛的通知事件；程式立即篩選兩個來源。備份已停用；可在「畫面隱私」選擇是否禁止截圖與螢幕錄影。預覽通知仍會交給 Android 通知系統。\n\n卸載或清除 App 資料將失去預覽與金鑰。更新需經你確認安裝。").setPositiveButton("了解",null));

@@ -10,10 +10,16 @@ final class PreviewNotifications {
     static final LruCache<Long,PendingIntent> links=new LruCache<>(300);
     static NotificationManager manager(Context c) { return c.getSystemService(NotificationManager.class); }
     static void setup(Context c) {
-        NotificationChannel channel=new NotificationChannel(CHANNEL,"訊息預覽",NotificationManager.IMPORTANCE_LOW);
+        NotificationManager manager=manager(c);
+        if(manager.getNotificationChannel(CHANNEL)!=null)return; // 既有通道的重要性由使用者掌控，程式不再覆寫
+        NotificationChannel channel=new NotificationChannel(CHANNEL,"訊息預覽",NotificationManager.IMPORTANCE_DEFAULT);
         channel.setDescription("在本機逐則預覽；鎖定畫面隱藏內容");
-        channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE); manager(c).createNotificationChannel(channel);
+        channel.enableVibration(true);
+        channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE); manager.createNotificationChannel(channel);
     }
+    static NotificationChannel channel(Context c) { setup(c); return manager(c).getNotificationChannel(CHANNEL); }
+    static boolean soundOn(Context c) { NotificationChannel ch=channel(c); return ch!=null&&ch.getImportance()>=NotificationManager.IMPORTANCE_DEFAULT&&ch.getSound()!=null; }
+    static boolean vibrationOn(Context c) { NotificationChannel ch=channel(c); return ch!=null&&ch.shouldVibrate(); }
     static boolean ready(Context c) { setup(c); return manager(c).areNotificationsEnabled() && manager(c).getNotificationChannel(CHANNEL).getImportance()>0; }
     static Intent detail(Context c,long id) { return new Intent(c,MessageActivity.class).setData(android.net.Uri.parse("localpreview://message/"+id)).putExtra("id",id); }
     static String tag(long id) { return "message."+id; }
