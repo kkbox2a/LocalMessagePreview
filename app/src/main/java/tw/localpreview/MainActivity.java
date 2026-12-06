@@ -21,7 +21,10 @@ public final class MainActivity extends Activity {
     final SimpleDateFormat day=new SimpleDateFormat("yyyy/MM/dd",Locale.TAIWAN),clock=new SimpleDateFormat("HH:mm",Locale.TAIWAN);
 
     @Override public void onCreate(Bundle state){
-        super.onCreate(state);Updater.reconcileInstalledVersion(this);PreviewNotifications.setup(this);root=Ui.screen(this);
+        super.onCreate(state);Updater.reconcileInstalledVersion(this);PreviewNotifications.setup(this);
+        // Cold start means the system has not bound this process's listener yet; distrust any stale "connected" flag and wait for the live callback.
+        AppState.prefs(this).edit().putBoolean("connected",false).apply();
+        root=Ui.screen(this);
         toolbar=new LinearLayout(this);toolbar.setGravity(Gravity.CENTER_VERTICAL);toolbar.setPadding(0,dp(14),0,dp(8));root.addView(toolbar);
         heading=Ui.text(this,"訊息預覽",30,Ui.TEXT);heading.setTypeface(null,Typeface.BOLD);toolbar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
         select=Ui.button(this,"選取",()->{selecting=!selecting;selected.clear();renderSelection();});toolbar.addView(select);
@@ -34,7 +37,7 @@ public final class MainActivity extends Activity {
                 for(int i=0;i<8;i++){canvas.drawLine(0,-8,0,-12,paint);canvas.rotate(45);}canvas.restore();
             }
         };gear.setContentDescription("通知設定");gear.setFocusable(true);gear.setOnClickListener(v->settings());toolbar.addView(gear,new LinearLayout.LayoutParams(dp(40),dp(48)));
-        status=Ui.text(this,"",13,Ui.MUTED);status.setPadding(0,dp(4),0,dp(8));status.setOnClickListener(v->settings());root.addView(status);
+        status=Ui.text(this,"",13,Ui.MUTED);status.setPadding(0,dp(4),0,dp(8));status.setOnClickListener(v->{if(hasAccess() && !AppState.prefs(this).getBoolean("connected",false)){try{NotificationListenerService.requestRebind(new ComponentName(this,CaptureService.class));}catch(Exception ignored){}}settings();});root.addView(status);
         banner=Ui.column(this);root.addView(banner);
         count=Ui.text(this,"",13,Ui.MUTED);root.addView(count);
         list=new SwipeList();list.setDivider(null);list.setCacheColorHint(Color.BLACK);list.setSelector(new android.graphics.drawable.ColorDrawable(0x20303030));
@@ -55,8 +58,8 @@ public final class MainActivity extends Activity {
     void reload(){
         if(!visible)return;final int ticket=++generation;SwipeList swipe=(SwipeList)list;
         if(swipe.swiping || swipe.settling){swipe.pending=true;return;}
-        updatePermissions();boolean access=hasAccess(),paused=AppState.prefs(this).getBoolean("paused",false),error=AppState.prefs(this).getBoolean("captureError",false);
-        status.setText(error?"處理訊息時發生錯誤，請在設定暫停接收並保留現有資料。":paused?"已暫停接收新訊息":!access?"尚未開啟通知存取權，點此設定":!PreviewNotifications.ready(this)?"預覽通知尚未開啟，點此設定":"");
+        updatePermissions();boolean access=hasAccess(),paused=AppState.prefs(this).getBoolean("paused",false),error=AppState.prefs(this).getBoolean("captureError",false),bound=AppState.prefs(this).getBoolean("connected",false);
+        status.setText(error?"處理訊息時發生錯誤，請在設定暫停接收並保留現有資料。":paused?"已暫停接收新訊息":!access?"尚未開啟通知存取權，點此設定":!bound?"通知服務未連線，點此重連":!PreviewNotifications.ready(this)?"預覽通知尚未開啟，點此設定":"");
         status.setVisibility(page==null && status.length()>0?View.VISIBLE:View.GONE);showUpdate();
         AppState.IO.execute(()->{try{List<Message> rows=VaultStore.get(this).recent();AppState.MAIN.post(()->{
             if(!visible || ticket!=generation)return;if(swipe.swiping || swipe.settling){swipe.pending=true;return;}

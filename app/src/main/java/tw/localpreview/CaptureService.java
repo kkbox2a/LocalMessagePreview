@@ -17,7 +17,11 @@ public final class CaptureService extends NotificationListenerService {
         // Retry retained previews after a previous permission denial; do not replay source notifications.
         AppState.IO.execute(()->{try { for(Message m:VaultStore.get(this).recent()) if(!PreviewNotifications.active(this,m.id)) PreviewNotifications.post(this,m); } catch(Exception ignored) { AppState.failure(this); }});
     }
-    @Override public void onListenerDisconnected() { AppState.prefs(this).edit().putBoolean("connected",false).apply(); AppState.changed(); }
+    @Override public void onListenerDisconnected() {
+        AppState.prefs(this).edit().putBoolean("connected",false).apply(); AppState.changed();
+        // Some OEM ROMs keep the granted role entry but never rebind after a package update or policy disconnect; ask the system to retry. A revoked role throws and is ignored here.
+        try { NotificationListenerService.requestRebind(new ComponentName(this,CaptureService.class)); } catch(Exception ignored) {}
+    }
     @Override public void onNotificationPosted(StatusBarNotification sbn) {
         if(sbn==null || AppState.source(sbn.getPackageName())==null) return;
         Context app=getApplicationContext();
