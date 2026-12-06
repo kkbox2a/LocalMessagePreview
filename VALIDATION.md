@@ -1,5 +1,17 @@
 # 驗證紀錄
 
+## v1.0.7 更新視窗附帶更新說明
+
+- 使用者需求：App 內檢查到新版本時，彈出視窗直接附上更新內容，不必到 GitHub 查看。
+- `checkNow()` 查詢 GitHub Release 時一併快取 `body`（經 `plain()` 渲染：去除 Markdown 標題與 `**`／`` ` `` 標記、`- ` 轉項目符號、逾 4000 字截斷），以 `updateNotesTag` 與版本號綁定；版本失效、候選被拒、完成升級時一併清除，不會張冠李戴。
+- 首頁橫幅「更新」按鈕與手動「檢查更新」改為先彈出更新內容視窗（「下載更新」／「稍後再說」），說明為空時顯示 fallback 文案不擋安裝。
+- Android 17 / API 37：**28 項 UpdateCacheTests 通過**——新增渲染純函數（含空白說明）、tag 配對顯示／隱藏、替換清除，以及 4 項真實對話框斷言（快取離線彈窗、訊息文字含更新內容、按鈕「下載更新」、稍後選項存在）。
+- 測試修正記錄：渲染斷言改測 `plain()` 純函數（正式路徑入 prefs 前已渲染，`notes()` 僅為配對讀取器）；`AlertDialog.findViewById(android.R.id.message)` 需明確轉 `TextView` 才能取文字。
+- 最終回歸：Capture 11／FreshStart 15／UpdateCache 28／ScreenProtection 21／ListenerRebind 7／SoundStatus 9／Smoke 36 全數通過；`verify.py` 全綠。
+- 實測侷限：真實新版 Release 說明的完整渲染以 v1.0.6 實際 release body 格式（## 標題＋`- ` 項目）對齊測試輸入；模擬器無法用假新版走完整 OTA 下載路徑，下載安裝鏈沿用既經實測的路徑未改動。
+
+---
+
 ## v1.0.6 提示聲與震動狀態及 OTA 快取自癒
 
 - 研究參考專案 LinePreview 1.7.8（反編譯 diff）：其預設通道為 DEFAULT 重要性（會響）、震動開關為裝飾（不寫入通道）、聲音開關寫死 `DEFAULT_ALL` 無條件覆寫使用者通道、設定頁顯示寫死「已開啟」與實際通道狀態無關。四項全數排除，未納入。

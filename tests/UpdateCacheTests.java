@@ -33,7 +33,26 @@ public final class UpdateCacheTests extends Instrumentation {
             prefs.edit().putString("updateTag",same).apply();main.showUpdate();expect(main.banner.getChildCount()==0,"home immediately removes stale version banner");
             Updater.install(main,same);expect(main.banner.getChildCount()==0,"same-version install request is rejected");main.finish();
         });
-        prefs.edit().putBoolean(Ui.SCREEN_PROTECTION,true).remove("updateTag").remove("snooze").commit();
+        // 更新說明：plain() 負責渲染；notes() 只在 tag 配對時回傳快取，替換版本時一併清除。
+        expect(Updater.plain("## 本機訊息預覽 2.0.0\n\n- 新增**測試**項目\n- 支援 `inline` 標記\n\n## 附註\n- 第二節").equals("• 新增測試項目\n• 支援 inline 標記\n• 第二節"),"release notes reduced to readable bullet lines");
+        expect(Updater.plain("").isEmpty(),"empty release notes render empty");
+        prefs.edit().putString("updateTag",future).putString("updateNotesTag",future).putString("updateNotes","• 已渲染說明").commit();
+        expect(Updater.notes(c).equals("• 已渲染說明"),"cached notes shown for matching candidate tag");
+        final android.app.AlertDialog[] dlg=new android.app.AlertDialog[1];
+        MainActivity notesHost=(MainActivity)startActivitySync(new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));Thread.sleep(500);waitForIdleSync();
+        runOnMainSync(()->{dlg[0]=Updater.showNotes(notesHost,future);});
+        expect(dlg[0]!=null && dlg[0].isShowing(),"update dialog opens offline from cached candidate");
+        expect(((android.widget.TextView)dlg[0].findViewById(android.R.id.message)).getText().toString().contains("已渲染說明"),"update dialog shows the cached release notes");
+        expect(dlg[0].getButton(DialogInterface.BUTTON_POSITIVE).getText().toString().equals("下載更新"),"update dialog offers download");
+        expect(dlg[0].getButton(DialogInterface.BUTTON_NEUTRAL)!=null,"update dialog offers snooze");
+        runOnMainSync(()->dlg[0].dismiss());notesHost.finish();Thread.sleep(400);
+        prefs.edit().putString("updateNotesTag",same).commit();expect(Updater.notes(c).isEmpty(),"notes hidden when cached tag mismatches");
+        prefs.edit().putString("updateNotesTag",future).commit();
+        prefs.edit().putString("updateTag",same).commit();expect(Updater.notes(c).isEmpty(),"notes hidden when candidate version rejected");
+        prefs.edit().putString("updateTag",future).putString("updateNotes","x").putString("updateNotesTag",future).putLong("updateInstalledCode",code-1).commit();
+        new PackageUpdated().onReceive(c,new Intent(Intent.ACTION_MY_PACKAGE_REPLACED));
+        expect(!prefs.contains("updateNotes") && !prefs.contains("updateNotesTag"),"replacement clears cached release notes");
+        prefs.edit().putBoolean(Ui.SCREEN_PROTECTION,true).remove("updateTag").remove("snooze").putBoolean("autoUpdate",false).commit();
         result.putString("result","PASS "+checks+" OTA cache checks");finish(Activity.RESULT_OK,result);
     }catch(Throwable e){result.putString("failure",e.toString());finish(Activity.RESULT_CANCELED,result);}}
 }

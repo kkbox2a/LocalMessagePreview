@@ -30,7 +30,7 @@ final class Updater {
             android.content.SharedPreferences prefs=AppState.prefs(c);
             if(prefs.getLong("updateInstalledCode",-1)!=self.getLongVersionCode()){
                 prefs.edit().putLong("updateInstalledCode",self.getLongVersionCode()).putLong("updateChecked",0)
-                    .remove("updateTag").remove("updateNotified").remove("snooze").apply();
+                    .remove("updateTag").remove("updateNotified").remove("snooze").remove("updateNotes").remove("updateNotesTag").apply();
                 c.getSystemService(NotificationManager.class).cancel("update",1);
             }
         }catch(PackageManager.NameNotFoundException ignored){}
@@ -39,7 +39,7 @@ final class Updater {
         String tag=AppState.prefs(c).getString("updateTag","");if(tag.isEmpty())return "";
         String local=installedVersion(c);
         if(local.isEmpty() || !newer(tag,local)){
-            AppState.prefs(c).edit().remove("updateTag").remove("updateNotified").apply();
+            AppState.prefs(c).edit().remove("updateTag").remove("updateNotified").remove("updateNotes").remove("updateNotesTag").apply();
             c.getSystemService(NotificationManager.class).cancel("update",1);return "";
         }
         return tag;
@@ -93,9 +93,35 @@ final class Updater {
     static JSONObject asset(JSONObject j,String name) throws Exception {
         JSONArray files=j.getJSONArray("assets");for(int i=0;i<files.length();i++){JSONObject a=files.getJSONObject(i);if(name.equals(a.optString("name")))return a;}throw new IOException("Missing asset");
     }
+    static String plain(String body){
+        StringBuilder out=new StringBuilder();
+        for(String line:body.split("\\r?\\n")){
+            String t=line.trim();
+            if(t.startsWith("#"))continue;
+            t=t.replace("`","").replace("*","");
+            if(t.startsWith("- "))t="• "+t.substring(2);
+            if(!t.isEmpty())out.append(t).append('\n');
+        }
+        String s=out.toString().trim();
+        return s.length()>4000?s.substring(0,4000)+"…":s;
+    }
+    /** Release notes only while they belong to the currently offered tag. */
+    static String notes(Context c){
+        String tag=availableTag(c);if(tag.isEmpty())return "";
+        android.content.SharedPreferences prefs=AppState.prefs(c);
+        return tag.equals(prefs.getString("updateNotesTag",""))?prefs.getString("updateNotes",""):"";
+    }
+    static AlertDialog showNotes(MainActivity a,String tag){
+        if(availableTag(a).isEmpty()){install(a,tag);return null;}
+        String notes=notes(a);
+        return Ui.showDialog(a,new AlertDialog.Builder(a).setTitle("本機訊息預覽 "+tag)
+            .setMessage(notes.isEmpty()?"這個版本沒有附上更新說明。你可以直接下載安裝，或稍後再更新。":notes)
+            .setNeutralButton("稍後再說",(d,w)->{snooze(a);a.showUpdate();})
+            .setPositiveButton("下載更新",(d,w)->install(a,tag)));
+    }
     static void check(MainActivity activity,boolean manual){
         Context c=activity.getApplicationContext();
-        NETWORK.execute(()->{try{boolean found=checkNow(c,manual);AppState.MAIN.post(()->{if(!activity.visible || activity.isFinishing())return;activity.showUpdate();String tag=availableTag(c);if(manual){if(found && !tag.isEmpty())Ui.showDialog(activity,new AlertDialog.Builder(activity).setTitle("有新版本").setMessage(tag).setNegativeButton("稍後",null).setPositiveButton("下載更新",(d,w)->install(activity,tag)));else toast(c,"目前已是最新版本");}});}catch(Exception e){if(manual)AppState.MAIN.post(()->toast(c,"無法查詢更新，請稍後再試。"));}});
+        NETWORK.execute(()->{try{boolean found=checkNow(c,manual);AppState.MAIN.post(()->{if(!activity.visible || activity.isFinishing())return;activity.showUpdate();String tag=availableTag(c);if(manual){if(found && !tag.isEmpty())showNotes(activity,tag);else toast(c,"目前已是最新版本");}});}catch(Exception e){if(manual)AppState.MAIN.post(()->toast(c,"無法查詢更新，請稍後再試。"));}});
     }
     static boolean checkNow(Context c,boolean manual) throws Exception {
         reconcileInstalledVersion(c);
@@ -108,6 +134,7 @@ final class Updater {
         boolean found=newer(tag,self.versionName);
         if(found){asset(j,ASSET+tag.substring(1)+".apk");asset(j,"SHA256SUMS");}
         android.content.SharedPreferences.Editor editor=AppState.prefs(c).edit().putLong("updateChecked",System.currentTimeMillis()).putString("updateTag",found?tag:"");
+        if(found)editor.putString("updateNotes",plain(j.optString("body",""))).putString("updateNotesTag",tag);else editor.remove("updateNotes").remove("updateNotesTag");
         if(manual)editor.remove("snooze");synchronized(Updater.class){editor.apply();}AppState.changed();return found;
     }
     static void notifyUpdate(Context c){

@@ -71,7 +71,7 @@ public final class MainActivity extends Activity {
         banner.removeAllViews();String tag=Updater.availableTag(this);
         banner.setVisibility(page==null?View.VISIBLE:View.GONE);if(tag.isEmpty() || Updater.snoozed(this))return;
         LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(10),dp(4),dp(4),dp(4));row.setBackground(Ui.outline(this,0xff20251b,Ui.MINT,12));banner.addView(row);
-        row.addView(Ui.text(this,"有新版本 "+tag,15,Ui.MINT),new LinearLayout.LayoutParams(0,-2,1));row.addView(Ui.button(this,"更新",()->Updater.install(this,tag)));row.addView(Ui.button(this,"稍候",()->{Updater.snooze(this);showUpdate();}));
+        row.addView(Ui.text(this,"有新版本 "+tag,15,Ui.MINT),new LinearLayout.LayoutParams(0,-2,1));row.addView(Ui.button(this,"更新",()->Updater.showNotes(this,tag)));row.addView(Ui.button(this,"稍候",()->{Updater.snooze(this);showUpdate();}));
     }
     void toggle(long id){if(!selected.remove(id))selected.add(id);renderSelection();}
     void renderSelection(){
