@@ -12,9 +12,12 @@ class ReleaseNotesPolicyTests(unittest.TestCase):
         import re
         text=(Path(__file__).resolve().parents[1]/'CHANGELOG.md').read_text(encoding='utf-8')
         manifest=(Path(__file__).resolve().parents[1]/'app/src/main/AndroidManifest.xml').read_text(encoding='utf-8')
-        version=re.search(r'versionName="([^"]+)"',manifest).group(1)
+        version_match=re.search(r'versionName="([^"]+)"',manifest)
+        assert version_match is not None,'AndroidManifest.xml has no versionName'
+        version=version_match.group(1)
         match=re.search(r'## '+re.escape(version)+r' [^\n]*\n(.*?)(?=\n## |\Z)',text,re.S)
         self.assertIsNotNone(match,'CHANGELOG.md has no section for '+version)
+        assert match is not None
         self.assertTrue(match.group(1).strip(),'CHANGELOG section for '+version+' is empty')
 
 if __name__=='__main__':
