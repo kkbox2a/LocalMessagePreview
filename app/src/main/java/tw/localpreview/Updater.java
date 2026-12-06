@@ -29,6 +29,7 @@ final class Updater {
             PackageInfo self=c.getPackageManager().getPackageInfo(c.getPackageName(),0);
             android.content.SharedPreferences prefs=AppState.prefs(c);
             if(prefs.getLong("updateInstalledCode",-1)!=self.getLongVersionCode()){
+                new File(c.getCacheDir(),"verified-update.apk").delete();
                 prefs.edit().putLong("updateInstalledCode",self.getLongVersionCode()).putLong("updateChecked",0)
                     .remove("updateTag").remove("updateNotified").remove("snooze").remove("updateNotes").remove("updateNotesTag").apply();
                 c.getSystemService(NotificationManager.class).cancel("update",1);

@@ -52,6 +52,13 @@ public final class UpdateCacheTests extends Instrumentation {
         prefs.edit().putString("updateTag",future).putString("updateNotes","x").putString("updateNotesTag",future).putLong("updateInstalledCode",code-1).commit();
         new PackageUpdated().onReceive(c,new Intent(Intent.ACTION_MY_PACKAGE_REPLACED));
         expect(!prefs.contains("updateNotes") && !prefs.contains("updateNotesTag"),"replacement clears cached release notes");
+        java.io.File leftover=new java.io.File(c.getCacheDir(),"verified-update.apk");
+        try(java.io.OutputStream os=new java.io.FileOutputStream(leftover)){os.write('x');}
+        expect(leftover.exists(),"leftover install package staged for cleanup check");
+        prefs.edit().putLong("updateInstalledCode",-1L).commit();
+        Updater.reconcileInstalledVersion(c);
+        expect(!leftover.exists(),"install package removed once new version is running");
+        expect(prefs.getLong("updateInstalledCode",-1)==code,"reconcile records the running version code");
         prefs.edit().putBoolean(Ui.SCREEN_PROTECTION,true).remove("updateTag").remove("snooze").putBoolean("autoUpdate",false).commit();
         result.putString("result","PASS "+checks+" OTA cache checks");finish(Activity.RESULT_OK,result);
     }catch(Throwable e){result.putString("failure",e.toString());finish(Activity.RESULT_CANCELED,result);}}
