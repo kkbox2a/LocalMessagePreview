@@ -42,11 +42,24 @@ jobs:
         run: python build.py --version '${{ steps.version.outputs.version }}' --code '${{ steps.version.outputs.code }}'
       - name: Verify APK security contract
         run: python verify.py
+      - name: Compose release notes from changelog
+        if: github.ref_type == 'tag'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        shell: python
+        run: |
+          import os, pathlib, re
+          version = os.environ['VERSION']
+          text = pathlib.Path('CHANGELOG.md').read_text(encoding='utf-8')
+          m = re.search(r'## ' + re.escape(version) + r' [^\n]*\n(.*?)(?=\n## |\Z)', text, re.S)
+          body = m.group(1).strip() if m else ''
+          assert body, 'CHANGELOG.md has no section for ' + version
+          pathlib.Path('release-notes.md').write_text('## 本機訊息預覽 v' + version + '\n\n' + body + '\n', encoding='utf-8')
       - name: Publish tagged release
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" release/*.apk release/SHA256SUMS --verify-tag --title "本機訊息預覽 $GITHUB_REF_NAME" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" release/*.apk release/SHA256SUMS --verify-tag --title "本機訊息預覽 $GITHUB_REF_NAME" --notes-file release-notes.md
       - name: Keep only latest Release APK
         if: github.ref_type == 'tag'
         env:
