@@ -205,7 +205,7 @@ public final class MainActivity extends Activity {
     @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);reload();}
 
     final class Holder {
-        FrameLayout root;LinearLayout front;View stripe;TextView title,body,meta,time;ImageView avatar;CheckBox check;
+        FrameLayout root;LinearLayout front;View stripe;TextView title,body,meta,time,note;ImageView avatar;CheckBox check;
         Holder(){
             root=new FrameLayout(MainActivity.this);root.setTag(this);
             TextView trash=Ui.text(MainActivity.this,"清除",14,0xffffdddd);trash.setGravity(Gravity.CENTER);FrameLayout.LayoutParams trashSize=new FrameLayout.LayoutParams(dp(64),-1,Gravity.RIGHT);root.addView(trash,trashSize);
@@ -220,7 +220,8 @@ public final class MainActivity extends Activity {
             meta=Ui.text(MainActivity.this,"",11,Ui.TEXT);meta.setTypeface(null,Typeface.BOLD);meta.setPadding(dp(6),dp(1),dp(6),dp(1));meta.setBackground(Ui.outline(MainActivity.this,Color.BLACK,0xff9c9ea2,5));top.addView(meta);
             top.addView(new View(MainActivity.this),new LinearLayout.LayoutParams(0,1,1));time=Ui.text(MainActivity.this,"",13,0xffc2c3c7);top.addView(time);
             title=Ui.text(MainActivity.this,"",19,Ui.TEXT);title.setTypeface(null,Typeface.BOLD);title.setPadding(0,dp(4),0,0);main.addView(title);
-            body=Ui.text(MainActivity.this,"",16,0xffdedee0);main.addView(body);
+            body=Ui.text(MainActivity.this,"",16,0xffdedee0);body.setMaxLines(10);body.setEllipsize(android.text.TextUtils.TruncateAt.END);main.addView(body);
+            note=Ui.text(MainActivity.this,"（完整內容請另進全文預覽或原對話）",12,Ui.MUTED);note.setPadding(0,dp(4),0,0);note.setVisibility(View.GONE);main.addView(note);
             TextView arrow=Ui.text(MainActivity.this,"›",21,0xffaaacaf);line.addView(arrow);
             View divider=new View(MainActivity.this);divider.setBackgroundColor(0xff303033);front.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
         }
@@ -231,7 +232,10 @@ public final class MainActivity extends Activity {
         public View getView(int pos,View convert,ViewGroup parent){
             Object entry=getItem(pos);if(entry instanceof String){TextView label=convert instanceof TextView?(TextView)convert:Ui.text(MainActivity.this,"",18,Ui.TEXT);label.setText((String)entry);label.setTypeface(null,Typeface.BOLD);label.setPadding(0,dp(18),0,dp(6));return label;}
             Holder h=convert!=null && convert.getTag() instanceof Holder?(Holder)convert.getTag():new Holder();Message m=(Message)entry;
-            h.front.animate().cancel();h.front.setTranslationX(0);h.root.setBackgroundColor(Color.BLACK);h.title.setText(m.title.isEmpty()?m.source:m.title);h.body.setText(m.displayBody());
+            h.front.animate().cancel();h.front.setTranslationX(0);h.root.setBackgroundColor(Color.BLACK);h.title.setText(m.title.isEmpty()?m.source:m.title);
+            final String bound=m.displayBody();h.body.setText(bound);h.note.setVisibility(View.GONE);
+            // 列數要等版面配置完成才可知；回收的 holder 可能在期間換了內容，以綁定時的文字比對為準。
+            h.body.post(()->{if(!bound.contentEquals(h.body.getText()))return;android.text.Layout l=h.body.getLayout();h.note.setVisibility(l!=null && l.getLineCount()>0 && l.getEllipsisCount(l.getLineCount()-1)>0?View.VISIBLE:View.GONE);});
             String kind=m.kind.startsWith("群組")?"群組":m.kind;
             h.meta.setText(m.source+(kind.isEmpty()?"":" · "+kind));h.time.setText(clock.format(new Date(m.time)));h.stripe.setBackground(Ui.surface(MainActivity.this,m.source.equals("LINE")?Ui.LINE:Ui.WORKS,3));
             h.check.setVisibility(selecting?View.VISIBLE:View.GONE);h.check.setChecked(selected.contains(m.id));h.avatar.setImageDrawable(null);h.avatar.setVisibility(View.GONE);

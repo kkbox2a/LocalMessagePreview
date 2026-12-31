@@ -43,16 +43,36 @@ final class VaultStore extends SQLiteOpenHelper {
         StringBuilder out = new StringBuilder(); for (byte b : bytes) out.append(String.format(java.util.Locale.ROOT, "%02x", b & 255));
         return out.toString();
     }
+    // LINE 長訊先推殘缺版再補全文：同來源／聊天室／發言者、時間差 3 秒內、內文呈前綴關係視為同一則修訂。
+    // 短於 24 字不合併，避免連續貼圖／照片（內文相同且極接近）被誤併成一則。
+    static final long REVISION_WINDOW_MS=3000;static final int REVISION_MIN_SHORT=24;
+    /** @return >0 更新該 id；-2 傳入的是殘缺短版應丟棄；0 一般新增。 */
+    private long findRevision(SQLiteDatabase db,Message m) {
+        try (Cursor c=db.rawQuery("SELECT id,token,nonce,payload FROM messages ORDER BY id DESC LIMIT 20",null)) {
+            while (c.moveToNext()) {
+                Message old;try{old=decode(c);}catch(Exception ignored){continue;}
+                if(!old.source.equals(m.source)||!old.title.equals(m.title)||!old.sender.equals(m.sender))continue;
+                if(Math.abs(old.time-m.time)>REVISION_WINDOW_MS)continue;
+                if(m.body.length()>old.body.length() && m.body.startsWith(old.body) && old.body.length()>=REVISION_MIN_SHORT)return c.getLong(0);
+                if(old.body.length()>m.body.length() && old.body.startsWith(m.body) && m.body.length()>=REVISION_MIN_SHORT)return -2;
+            }
+        }catch(Exception ignored){}
+        return 0;
+    }
     long add(Message m, String token, List<Long> evicted) throws Exception {
         SQLiteDatabase db = getWritableDatabase(); String digest = hash(token);
         try (Cursor cursor = db.rawQuery("SELECT 1 FROM seen WHERE token=?", new String[]{digest})) { if (cursor.moveToFirst()) return -1; }
+        long revision=findRevision(db,m);
+        if(revision==-2){ContentValues s=new ContentValues();s.put("token",digest);db.insertOrThrow("seen",null,s);return -1;}
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding"); cipher.init(Cipher.ENCRYPT_MODE, key());
         cipher.updateAAD(digest.getBytes(StandardCharsets.UTF_8));
         byte[] data = cipher.doFinal(m.json().getBytes(StandardCharsets.UTF_8));
         db.beginTransaction();
         try {
             ContentValues v = new ContentValues(); v.put("token", digest); v.put("nonce", cipher.getIV()); v.put("payload", data);
-            long id = db.insertOrThrow("messages", null, v);
+            long id;
+            if(revision>0){db.update("messages",v,"id=?",new String[]{Long.toString(revision)});id=revision;}
+            else id=db.insertOrThrow("messages", null, v);
             ContentValues s = new ContentValues(); s.put("token", digest); db.insertOrThrow("seen", null, s);
             try (Cursor old = db.rawQuery("SELECT id FROM messages ORDER BY id DESC LIMIT -1 OFFSET 300", null)) { while (old.moveToNext()) evicted.add(old.getLong(0)); }
             db.execSQL("DELETE FROM messages WHERE id IN (SELECT id FROM messages ORDER BY id DESC LIMIT -1 OFFSET 300)");
