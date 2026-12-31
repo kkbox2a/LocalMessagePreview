@@ -22,8 +22,10 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state){
         super.onCreate(state);Updater.reconcileInstalledVersion(this);PreviewNotifications.setup(this);
-        // Cold start means the system has not bound this process's listener yet; distrust any stale "connected" flag and wait for the live callback.
-        AppState.prefs(this).edit().putBoolean("connected",false).apply();
+        // Distrust a "connected" flag left by a previous process — but only while THIS process has never
+        // received onListenerConnected; erasing a live binding (service rebound before the UI opened, e.g.
+        // right after an OTA update) would strand the home page on a false "not connected" warning.
+        if(!AppState.bound) AppState.prefs(this).edit().putBoolean("connected",false).apply();
         root=Ui.screen(this);
         toolbar=new LinearLayout(this);toolbar.setGravity(Gravity.CENTER_VERTICAL);toolbar.setPadding(0,dp(14),0,dp(8));root.addView(toolbar);
         heading=Ui.text(this,"訊息預覽",30,Ui.TEXT);heading.setTypeface(null,Typeface.BOLD);toolbar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));

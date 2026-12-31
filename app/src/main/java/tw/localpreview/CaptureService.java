@@ -13,6 +13,7 @@ public final class CaptureService extends NotificationListenerService {
     @Override public void onListenerConnected() {
         Diagnostics.log(this,"通知服務連線");
         Updater.schedule(this);
+        AppState.bound=true;
         AppState.prefs(this).edit().putBoolean("connected",true).apply();
         AppState.changed();
         // Retry retained previews after a previous permission denial; do not replay source notifications.
