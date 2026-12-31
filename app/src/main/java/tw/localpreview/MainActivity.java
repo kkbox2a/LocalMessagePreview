@@ -26,6 +26,10 @@ public final class MainActivity extends Activity {
         // received onListenerConnected; erasing a live binding (service rebound before the UI opened, e.g.
         // right after an OTA update) would strand the home page on a false "not connected" warning.
         if(!AppState.bound) AppState.prefs(this).edit().putBoolean("connected",false).apply();
+        // The periodic update job was previously scheduled only from onListenerConnected, so a device whose
+        // listener stays unbound (HyperOS stale) never checked for updates in the background. Scheduling is
+        // idempotent and honours autoUpdate, so opening the app restores it regardless of the listener state.
+        Updater.schedule(this);
         root=Ui.screen(this);
         toolbar=new LinearLayout(this);toolbar.setGravity(Gravity.CENTER_VERTICAL);toolbar.setPadding(0,dp(14),0,dp(8));root.addView(toolbar);
         heading=Ui.text(this,"訊息預覽",30,Ui.TEXT);heading.setTypeface(null,Typeface.BOLD);toolbar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
@@ -62,7 +66,19 @@ public final class MainActivity extends Activity {
     }
     int dp(float x){return Ui.dp(this,x);}
     @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putBoolean("selecting",selecting);b.putBoolean("searching",searching);b.putString("query",query);long[] ids=new long[selected.size()];int i=0;for(long id:selected)ids[i++]=id;b.putLongArray("selected",ids);b.putString("page",pageName);b.putInt("step",guideStep);b.putBoolean("replay",guideReplay);}
-    @Override protected void onResume(){super.onResume();Ui.applyScreenProtection(this);visible=true;AppState.observers.add(observer);updatePermissions();reload();Updater.check(this,false);}
+    @Override protected void onResume(){super.onResume();Ui.applyScreenProtection(this);visible=true;AppState.observers.add(observer);updatePermissions();reload();Updater.check(this,false);recoverStaleListener();}
+    private boolean stalePrompted;
+    // HyperOS may keep the granted role but never rebind after an OTA, and its requestRebind is often ignored.
+    // Ask once per resume, then offer the manual off/on path that actually recovers on those devices.
+    private void recoverStaleListener(){
+        if(AppState.bound){stalePrompted=false;return;}
+        if(!hasAccess()||stalePrompted)return;
+        try{NotificationListenerService.requestRebind(new ComponentName(this,CaptureService.class));}catch(Exception ignored){}
+        AppState.MAIN.postDelayed(()->{if(!AppState.bound&&visible&&!isFinishing()&&!stalePrompted){stalePrompted=true;
+            Ui.showDialog(this,new AlertDialog.Builder(this).setTitle("通知服務尚未恢復").setMessage("系統在更新後沒有自動恢復通知存取，重連請求也未生效。請到「通知存取權」把「本機訊息預覽」關掉，等幾秒再重新開啟，即可立即恢復接收。")
+                .setPositiveButton("開啟通知存取設定",(d,w)->{try{NotificationListenerService.requestRebind(new ComponentName(this,CaptureService.class));}catch(Exception ignored){}Ui.launch(this,new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));})
+                .setNegativeButton("稍後",null));}},8000);
+    }
     @Override protected void onPause(){visible=false;AppState.observers.remove(observer);super.onPause();}
     @Override public void onBackPressed(){if(page!=null){if(pageName.equals("guide"))finishGuide();else home();}else if(searching){toggleSearch();}else if(selecting){selecting=false;selected.clear();renderSelection();}else super.onBackPressed();}
     void reload(){
