@@ -65,12 +65,15 @@ final class Updater {
         String host=u.getHost().toLowerCase(Locale.ROOT);
         return host.equals("api.github.com") || host.equals("github.com") || host.equals("release-assets.githubusercontent.com") || host.equals("objects.githubusercontent.com");
     }
+    // GitHub serves releases/latest through edge caches that lag seconds-to-minutes behind a new publish;
+    // no-cache forces revalidation so the first manual check after a release already sees the new version.
+    static void harden(HttpURLConnection c){c.setRequestProperty("User-Agent","LocalMessagePreview/1.0");c.setRequestProperty("Cache-Control","no-cache");}
     static HttpURLConnection connect(String address) throws Exception {
         URL url=new URL(address);
         for(int i=0;i<6;i++){
             if(!allowed(url))throw new IOException("Unapproved update host");
             HttpURLConnection c=(HttpURLConnection)url.openConnection();c.setInstanceFollowRedirects(false);
-            c.setConnectTimeout(15000);c.setReadTimeout(30000);c.setRequestProperty("User-Agent","LocalMessagePreview/1.0");
+            c.setConnectTimeout(15000);c.setReadTimeout(30000);harden(c);
             int code=c.getResponseCode();
             if(code==301 || code==302 || code==303 || code==307 || code==308){String location=c.getHeaderField("Location");c.disconnect();if(location==null)throw new IOException();url=new URL(url,location);continue;}
             if(code!=200){c.disconnect();throw new IOException("Update HTTP "+code);}return c;

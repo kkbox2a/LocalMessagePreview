@@ -59,6 +59,12 @@ public final class UpdateCacheTests extends Instrumentation {
         Updater.reconcileInstalledVersion(c);
         expect(!leftover.exists(),"install package removed once new version is running");
         expect(prefs.getLong("updateInstalledCode",-1)==code,"reconcile records the running version code");
+        // Manual checks must bypass GitHub edge caches, otherwise the first tap after a publish reports "up to date".
+        java.net.HttpURLConnection hc=(java.net.HttpURLConnection)new java.net.URL("https://api.github.com/repos/kkbox2a/LocalMessagePreview/releases/latest").openConnection();
+        Updater.harden(hc);
+        expect("no-cache".equals(hc.getRequestProperty("Cache-Control")),"update queries bypass GitHub edge caches");
+        expect("LocalMessagePreview/1.0".equals(hc.getRequestProperty("User-Agent")),"update queries keep identifying the app");
+        hc.disconnect();
         prefs.edit().putBoolean(Ui.SCREEN_PROTECTION,true).remove("updateTag").remove("snooze").putBoolean("autoUpdate",false).commit();
         result.putString("result","PASS "+checks+" OTA cache checks");finish(Activity.RESULT_OK,result);
     }catch(Throwable e){result.putString("failure",e.toString());finish(Activity.RESULT_CANCELED,result);}}
