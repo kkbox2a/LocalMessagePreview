@@ -23,19 +23,32 @@ final class PreviewNotifications {
     static boolean ready(Context c) { setup(c); return manager(c).areNotificationsEnabled() && manager(c).getNotificationChannel(CHANNEL).getImportance()>0; }
     static Intent detail(Context c,long id) { return new Intent(c,MessageActivity.class).setData(android.net.Uri.parse("localpreview://message/"+id)).putExtra("id",id); }
     static String tag(long id) { return "message."+id; }
+    /** 群組／社群訊息在標題並列發言者，收合狀態也能辨識是誰在哪個空間發言。 */
+    static String titleFor(Message m) {
+        String t=m.source+" · "+m.title;
+        return !m.sender.isEmpty() && !m.sender.equals(m.title) ? t+" · "+m.sender : t;
+    }
     static boolean active(Context c,long id) { for(android.service.notification.StatusBarNotification n:manager(c).getActiveNotifications()) if(tag(id).equals(n.getTag()))return true; return false; }
     static boolean post(Context c,Message m) {
         if(!ready(c)) return false;
         PendingIntent pi=PendingIntent.getActivity(c,0,detail(c,m.id),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         Notification publicVersion=new Notification.Builder(c,CHANNEL).setSmallIcon(R.drawable.ic_notification).setContentTitle("本機訊息預覽").setContentText("解鎖後查看訊息").build();
         Notification.Builder b=new Notification.Builder(c,CHANNEL).setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(m.source+" · "+m.title).setContentText(m.displayBody())
+            .setContentTitle(titleFor(m)).setContentText(m.displayBody())
             .setStyle(new Notification.BigTextStyle().bigText(m.displayBody())).setWhen(m.time).setShowWhen(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(publicVersion).setLocalOnly(true)
-            .setContentIntent(pi).setAutoCancel(true).setOnlyAlertOnce(true);
-        if(!m.avatar.isEmpty()) try { byte[] bytes=Base64.decode(m.avatar,Base64.DEFAULT); b.setLargeIcon(BitmapFactory.decodeByteArray(bytes,0,bytes.length)); } catch(Exception ignored) {}
-        PendingIntent target=links.get(m.id);
-        if(target!=null && AppState.packageFor(m.source).equals(target.getCreatorPackage())) b.addAction(new Notification.Action.Builder(null,"開啟聊天室",target).build());
+            .setAutoCancel(true).setOnlyAlertOnce(true);
+        if(!m.avatar.isEmpty()) try { byte[] bytes=Base64.decode(m.avatar,Base64.DEFAULT);b.setLargeIcon(BitmapFactory.decodeByteArray(bytes,0,bytes.length)); } catch(Exception ignored) {}
+        PendingIntent chat=links.get(m.id);
+        boolean usable=chat!=null && AppState.packageFor(m.source).equals(chat.getCreatorPackage());
+        // 點擊行為依「點選通知時」設定在發送當下決定；另一動作保留為通知按鈕。
+        // 外部 App 的 PendingIntent 不能直接作本 App 通知的 contentIntent，直開模式改走自有路由頁轉送。
+        if(usable && AppState.prefs(c).getBoolean("openChatDirect",true)) {
+            PendingIntent route=PendingIntent.getActivity(c,1,detail(c,m.id).putExtra("routeChat",true),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+            b.setContentIntent(route);
+            b.addAction(new Notification.Action.Builder(null,"查看全文",pi).build());
+        }
+        else { b.setContentIntent(pi); if(usable) b.addAction(new Notification.Action.Builder(null,"開啟聊天室",chat).build()); }
         try { manager(c).notify(tag(m.id),1,b.build()); return true; } catch(SecurityException ignored) { return false; }
     }
     static void remove(Context c,long id) { manager(c).cancel(tag(id),1); }

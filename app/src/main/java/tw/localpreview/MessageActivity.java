@@ -7,12 +7,12 @@ import android.widget.*;
 import java.util.*;
 
 public final class MessageActivity extends Activity {
-    LinearLayout root;Message message;long id;boolean alive;
+    LinearLayout root;Message message;long id;boolean alive,routeChat;
     final Runnable observer=this::load;
-    @Override public void onCreate(Bundle b){super.onCreate(b);id=getIntent().getLongExtra("id",-1);root=Ui.screen(this);}
+    @Override public void onCreate(Bundle b){super.onCreate(b);id=getIntent().getLongExtra("id",-1);routeChat=getIntent().getBooleanExtra("routeChat",false);root=Ui.screen(this);}
     @Override protected void onResume(){super.onResume();Ui.applyScreenProtection(this);alive=true;AppState.observers.add(observer);load();}
     @Override protected void onPause(){alive=false;AppState.observers.remove(observer);super.onPause();}
-    void load(){AppState.IO.execute(()->{try{Message m=VaultStore.get(this).find(id);AppState.MAIN.post(()->{if(alive)show(m);});}catch(Exception e){AppState.MAIN.post(()->{if(alive){root.removeAllViews();Ui.note(root,"無法解密這則訊息，請勿清除 App 資料。");}});}});}
+    void load(){AppState.IO.execute(()->{try{Message m=VaultStore.get(this).find(id);AppState.MAIN.post(()->{if(alive){show(m);if(routeChat&&m!=null){routeChat=false;Ui.openChat(this,m);finish();}}});}catch(Exception e){AppState.MAIN.post(()->{if(alive){root.removeAllViews();Ui.note(root,"無法解密這則訊息，請勿清除 App 資料。");}});}});}
     void show(Message m){
         message=m;root.removeAllViews();root.addView(Ui.heading(this,"訊息全文"));
         root.addView(Ui.button(this,"返回",this::finish));

@@ -136,6 +136,7 @@ final class Updater {
         if(found){asset(j,ASSET+tag.substring(1)+".apk");asset(j,"SHA256SUMS");}
         android.content.SharedPreferences.Editor editor=AppState.prefs(c).edit().putLong("updateChecked",System.currentTimeMillis()).putString("updateTag",found?tag:"");
         if(found)editor.putString("updateNotes",plain(j.optString("body",""))).putString("updateNotesTag",tag);else editor.remove("updateNotes").remove("updateNotesTag");
+        if(found)Diagnostics.log(c,"發現新版本 "+tag);
         if(manual)editor.remove("snooze");synchronized(Updater.class){editor.apply();}AppState.changed();return found;
     }
     static void notifyUpdate(Context c){
@@ -176,8 +177,9 @@ final class Updater {
             if(apk==null || !self.packageName.equals(apk.packageName) || !tag.equals("v"+apk.versionName) || apk.getLongVersionCode()<=self.getLongVersionCode() || apk.signingInfo==null || self.signingInfo==null || !sameSigners(apk.signingInfo.getApkContentsSigners(),self.signingInfo.getApkContentsSigners()))throw new IOException("APK identity mismatch");
             File target=new File(a.getCacheDir(),"verified-update.apk");if(target.exists()&&!target.delete())throw new IOException();if(!part.renameTo(target))throw new IOException();
             Uri uri=Uri.parse("content://"+a.getPackageName()+".apk/verified-update.apk");
+            Diagnostics.log(a,"更新套件 "+tag+" 驗證完成，等待安裝確認");
             AppState.MAIN.post(()->{if(!a.isFinishing()&&!a.isDestroyed())Ui.launch(a,new Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));});
-        }catch(Exception e){AppState.MAIN.post(()->toast(a,"更新下載或驗證失敗，未啟動安裝。"));}
+        }catch(Exception e){Diagnostics.log(a,"更新下載或驗證失敗，未啟動安裝");AppState.MAIN.post(()->toast(a,"更新下載或驗證失敗，未啟動安裝。"));}
         finally{if(part!=null)part.delete();installing.set(false);}
     }
     static void toast(Context c,String s){android.widget.Toast.makeText(c,s,android.widget.Toast.LENGTH_LONG).show();}

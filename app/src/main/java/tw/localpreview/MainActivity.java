@@ -13,9 +13,9 @@ import java.util.*;
 import java.text.SimpleDateFormat;
 
 public final class MainActivity extends Activity {
-    LinearLayout root,toolbar,banner; TextView status,count,heading,accessState,notificationState,soundState,vibrationState; Button select;
-    ListView list; Feed feed; final List<Message> messages=new ArrayList<>();final List<Object> entries=new ArrayList<>();
-    final Set<Long> selected=new HashSet<>();boolean selecting,visible;int generation;
+    LinearLayout root,toolbar,banner; TextView status,count,heading,accessState,notificationState,soundState,vibrationState; Button select,search; EditText queryField;
+    ListView list; Feed feed; final List<Message> messages=new ArrayList<>();final List<Message> all=new ArrayList<>();final List<Object> entries=new ArrayList<>();
+    final Set<Long> selected=new HashSet<>();boolean selecting,visible,searching;String query="";int generation;
     ScrollView page;String pageName="";int guideStep=-1;boolean guideReplay;
     final Runnable observer=this::reload;
     final SimpleDateFormat day=new SimpleDateFormat("yyyy/MM/dd",Locale.TAIWAN),clock=new SimpleDateFormat("HH:mm",Locale.TAIWAN);
@@ -27,7 +27,8 @@ public final class MainActivity extends Activity {
         root=Ui.screen(this);
         toolbar=new LinearLayout(this);toolbar.setGravity(Gravity.CENTER_VERTICAL);toolbar.setPadding(0,dp(14),0,dp(8));root.addView(toolbar);
         heading=Ui.text(this,"訊息預覽",30,Ui.TEXT);heading.setTypeface(null,Typeface.BOLD);toolbar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
-        select=Ui.button(this,"選取",()->{selecting=!selecting;selected.clear();renderSelection();});toolbar.addView(select);
+        select=Ui.button(this,"選取",()->{selecting=!selecting;selected.clear();renderSelection();});
+        search=Ui.button(this,"搜尋",this::toggleSearch);toolbar.addView(search);toolbar.addView(select);
         toolbar.addView(Ui.button(this,"清除",this::confirmDelete));
         View gear=new View(this){
             final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -38,23 +39,30 @@ public final class MainActivity extends Activity {
             }
         };gear.setContentDescription("通知設定");gear.setFocusable(true);gear.setOnClickListener(v->settings());toolbar.addView(gear,new LinearLayout.LayoutParams(dp(40),dp(48)));
         status=Ui.text(this,"",13,Ui.MUTED);status.setPadding(0,dp(4),0,dp(8));status.setOnClickListener(v->{if(hasAccess() && !AppState.prefs(this).getBoolean("connected",false)){try{NotificationListenerService.requestRebind(new ComponentName(this,CaptureService.class));}catch(Exception ignored){}}settings();});root.addView(status);
+        queryField=new EditText(this);queryField.setSingleLine(true);queryField.setHint("搜尋名稱或訊息內容");queryField.setHintTextColor(0xff8a8c90);queryField.setTextColor(Ui.TEXT);
+        queryField.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);queryField.setVisibility(View.GONE);queryField.setContentDescription("搜尋通知紀錄");
+        queryField.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int a,int b,int c){}public void onTextChanged(CharSequence s,int a,int b,int c){}
+            public void afterTextChanged(android.text.Editable s){query=s.toString().trim();applyFilter();}
+        });root.addView(queryField,new LinearLayout.LayoutParams(-1,-2));
         banner=Ui.column(this);root.addView(banner);
         count=Ui.text(this,"",13,Ui.MUTED);root.addView(count);
         list=new SwipeList();list.setDivider(null);list.setCacheColorHint(Color.BLACK);list.setSelector(new android.graphics.drawable.ColorDrawable(0x20303030));
         feed=new Feed();list.setAdapter(feed);root.addView(list,new LinearLayout.LayoutParams(-1,0,1));
-        list.setOnItemClickListener((p,v,pos,id)->{Object item=feed.getItem(pos);if(!(item instanceof Message))return;Message m=(Message)item;if(selecting)toggle(m.id);else Ui.openChat(this,m);});
-        list.setOnItemLongClickListener((p,v,pos,id)->{Object item=feed.getItem(pos);if(!(item instanceof Message) || selecting)return false;((SwipeList)list).eligible=false;startActivity(PreviewNotifications.detail(this,((Message)item).id));return true;});
-        if(state!=null){selecting=state.getBoolean("selecting");long[] ids=state.getLongArray("selected");if(ids!=null)for(long id:ids)selected.add(id);}
+        list.setOnItemClickListener((p,v,pos,id)->{Object item=feed.getItem(pos);if(!(item instanceof Message))return;Message m=(Message)item;if(selecting)toggle(m.id);else if(openDirect(this))Ui.openChat(this,m);else startActivity(PreviewNotifications.detail(this,m.id));});
+        list.setOnItemLongClickListener((p,v,pos,id)->{Object item=feed.getItem(pos);if(!(item instanceof Message) || selecting)return false;((SwipeList)list).eligible=false;if(openDirect(this))startActivity(PreviewNotifications.detail(this,((Message)item).id));else Ui.openChat(this,(Message)item);return true;});
+        if(state!=null){selecting=state.getBoolean("selecting");searching=state.getBoolean("searching");query=state.getString("query","");long[] ids=state.getLongArray("selected");if(ids!=null)for(long id:ids)selected.add(id);}
+        if(searching){queryField.setText(query);showSearchInput(false);}
         renderSelection();Updater.schedule(this);
         if(state!=null && state.getString("page","").equals("settings"))settings();
         else if(state!=null && state.getString("page","").equals("guide")){guideReplay=state.getBoolean("replay");showGuide(state.getInt("step",0));}
         else if(!AppState.prefs(this).getBoolean("welcomed",false))showGuide(Math.max(0,Math.min(2,AppState.prefs(this).getInt("guideStep",0))));
     }
     int dp(float x){return Ui.dp(this,x);}
-    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putBoolean("selecting",selecting);long[] ids=new long[selected.size()];int i=0;for(long id:selected)ids[i++]=id;b.putLongArray("selected",ids);b.putString("page",pageName);b.putInt("step",guideStep);b.putBoolean("replay",guideReplay);}
+    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putBoolean("selecting",selecting);b.putBoolean("searching",searching);b.putString("query",query);long[] ids=new long[selected.size()];int i=0;for(long id:selected)ids[i++]=id;b.putLongArray("selected",ids);b.putString("page",pageName);b.putInt("step",guideStep);b.putBoolean("replay",guideReplay);}
     @Override protected void onResume(){super.onResume();Ui.applyScreenProtection(this);visible=true;AppState.observers.add(observer);updatePermissions();reload();Updater.check(this,false);}
     @Override protected void onPause(){visible=false;AppState.observers.remove(observer);super.onPause();}
-    @Override public void onBackPressed(){if(page!=null){if(pageName.equals("guide"))finishGuide();else home();}else if(selecting){selecting=false;selected.clear();renderSelection();}else super.onBackPressed();}
+    @Override public void onBackPressed(){if(page!=null){if(pageName.equals("guide"))finishGuide();else home();}else if(searching){toggleSearch();}else if(selecting){selecting=false;selected.clear();renderSelection();}else super.onBackPressed();}
     void reload(){
         if(!visible)return;final int ticket=++generation;SwipeList swipe=(SwipeList)list;
         if(swipe.swiping || swipe.settling){swipe.pending=true;return;}
@@ -63,7 +71,7 @@ public final class MainActivity extends Activity {
         status.setVisibility(page==null && status.length()>0?View.VISIBLE:View.GONE);showUpdate();
         AppState.IO.execute(()->{try{List<Message> rows=VaultStore.get(this).recent();AppState.MAIN.post(()->{
             if(!visible || ticket!=generation)return;if(swipe.swiping || swipe.settling){swipe.pending=true;return;}
-            messages.clear();messages.addAll(rows);Set<Long> live=new HashSet<>();for(Message m:rows)live.add(m.id);selected.retainAll(live);renderSelection();
+            all.clear();all.addAll(rows);applyFilter();
         });}catch(Exception e){AppState.MAIN.post(()->{if(visible && ticket==generation){status.setText("無法解密本機資料，請勿清除 App 資料。");status.setVisibility(page==null?View.VISIBLE:View.GONE);}});}});
     }
     boolean hasAccess(){return PreviewNotifications.manager(this).isNotificationListenerAccessGranted(new ComponentName(this,CaptureService.class));}
@@ -74,11 +82,35 @@ public final class MainActivity extends Activity {
         row.addView(Ui.text(this,"有新版本 "+tag,15,Ui.MINT),new LinearLayout.LayoutParams(0,-2,1));row.addView(Ui.button(this,"更新",()->Updater.showNotes(this,tag)));row.addView(Ui.button(this,"稍候",()->{Updater.snooze(this);showUpdate();}));
     }
     void toggle(long id){if(!selected.remove(id))selected.add(id);renderSelection();}
+    /** 點一下是否直接開原聊天室；關閉後改為先看本機全文，長按執行另一動作。 */
+    static boolean openDirect(Context c){return AppState.prefs(c).getBoolean("openChatDirect",true);}
+    void toggleSearch(){
+        searching=!searching;
+        if(searching)showSearchInput(true);
+        else{query="";queryField.setText("");queryField.setVisibility(View.GONE);search.setText("搜尋");hideKeyboard();applyFilter();}
+    }
+    void showSearchInput(boolean focus){
+        search.setText("收合");queryField.setVisibility(View.VISIBLE);
+        if(focus){queryField.requestFocus();android.view.inputmethod.InputMethodManager imm=(android.view.inputmethod.InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE);imm.showSoftInput(queryField,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);}
+    }
+    void hideKeyboard(){android.view.inputmethod.InputMethodManager imm=(android.view.inputmethod.InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE);imm.hideSoftInputFromWindow(queryField.getWindowToken(),0);}
+    void applyFilter(){
+        messages.clear();
+        for(Message m:all)if(matches(m,query))messages.add(m);
+        Set<Long> live=new HashSet<>();for(Message m:messages)live.add(m.id);selected.retainAll(live);renderSelection();
+    }
+    /** 比對群組／聊天室名稱、發言者與內文；大小寫不敏感。 */
+    static boolean matches(Message m,String query){
+        if(query==null||query.isEmpty())return true;
+        String q=query.toLowerCase(Locale.ROOT);
+        for(String field:new String[]{m.title,m.sender,m.body,m.kind,m.source})if(field.toLowerCase(Locale.ROOT).contains(q))return true;
+        return false;
+    }
     void renderSelection(){
         select.setText(selecting?"取消":"選取");heading.setText(selecting?"已選 "+selected.size():"訊息預覽");count.setVisibility(View.GONE);
         entries.clear();String previous="",today=day.format(new Date());
         for(Message m:messages){String key=day.format(new Date(m.time));if(!key.equals(previous)){entries.add(key.equals(today)?"今天":key);previous=key;}entries.add(m);}
-        if(entries.isEmpty())entries.add("尚無訊息，請先完成通知設定，再接收新的訊息。");feed.notifyDataSetChanged();
+        if(entries.isEmpty())entries.add(query.isEmpty()?"尚無訊息，請先完成通知設定，再接收新的訊息。":"找不到符合的紀錄，請換一個關鍵字。");feed.notifyDataSetChanged();
     }
     void confirmDelete(){
         if(selecting && selected.isEmpty()){Toast.makeText(this,"請先選取紀錄",Toast.LENGTH_SHORT).show();return;}
@@ -124,6 +156,15 @@ public final class MainActivity extends Activity {
         vibrationState=Ui.text(this,"",14,Ui.MINT);box.addView(vibrationState);
         Ui.note(box,"新安裝的預設會響並震動；曾手動調過的設定由你保有。提示聲與震動跟系統「訊息預覽」通道設定，關閉後仍可收到無聲預覽。");
         Ui.action(box,"調整聲音與震動",false,()->{if(PreviewNotifications.manager(this).areNotificationsEnabled())Ui.launch(this,new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()).putExtra(Settings.EXTRA_CHANNEL_ID,PreviewNotifications.CHANNEL));else Ui.launch(this,new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));});
+        box=Ui.card(panel,"點選通知時");
+        RadioGroup tap=new RadioGroup(this);tap.setOrientation(LinearLayout.VERTICAL);
+        RadioButton direct=new RadioButton(this);direct.setText("直接開啟原聊天室（預設）");
+        RadioButton previewFirst=new RadioButton(this);previewFirst.setText("先看本機全文預覽");
+        direct.setTextColor(Ui.TEXT);previewFirst.setTextColor(Ui.TEXT);direct.setMinimumHeight(dp(44));previewFirst.setMinimumHeight(dp(44));
+        boolean directOn=openDirect(this);direct.setChecked(directOn);previewFirst.setChecked(!directOn);
+        tap.addView(direct);tap.addView(previewFirst);box.addView(tap);
+        tap.setOnCheckedChangeListener((g,which)->AppState.prefs(this).edit().putBoolean("openChatDirect",which==direct.getId()).apply());
+        Ui.note(box,"首頁與搜尋結果立即套用：短按執行所選動作，長按執行另一個。通知列的預覽通知從下一則新訊息起依此設定決定點擊行為。");
         box=Ui.card(panel,"隱藏原通知");Ui.note(box,"收起原通知可能使桌面角標消失。想保留 LINE 的未讀數字，請關閉 LINE 開關。");
         settingToggle(box,"LINE","hide.LINE",false,Ui.LINE);settingToggle(box,"LINE WORKS","hide.LINE WORKS",false,Ui.WORKS);
         box=Ui.card(panel,"接收設定");settingToggle(box,"暫停接收新訊息","paused",false,Ui.TEXT);settingToggle(box,"LINE","capture.LINE",true,Ui.LINE);settingToggle(box,"LINE WORKS","capture.LINE WORKS",true,Ui.WORKS);
@@ -131,6 +172,8 @@ public final class MainActivity extends Activity {
         Ui.note(box,"Android 側載限制、電池省電設定，都可能影響通知權限與背景接收。");
         Ui.action(box,"開啟 App 資訊",false,()->Ui.launch(this,new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+getPackageName()))));
         Ui.action(box,"重新顯示保留的預覽通知",false,()->AppState.IO.execute(()->{try{for(Message m:VaultStore.get(this).recent())PreviewNotifications.post(this,m);}catch(Exception e){AppState.failure(this);}}));
+        box=Ui.card(panel,"診斷紀錄");Ui.note(box,"記錄最近的接收、隱藏與更新事件（最多 120 行，僅存於本機，不含訊息內容）。發生接收問題時可供判斷方向。");
+        Ui.action(box,"檢視診斷紀錄",false,()->{String log=Diagnostics.read(this);new AlertDialog.Builder(this).setTitle("診斷紀錄").setMessage(log.isEmpty()?"目前沒有紀錄。":log).setNeutralButton("清除",(d,w)->Diagnostics.clear(this)).setPositiveButton("關閉",null).show();});
         box=Ui.card(panel,"關於與更新");Ui.note(box,"目前版本 "+Updater.installedVersion(this));settingToggle(box,"自動檢查 GitHub 更新","autoUpdate",true,Ui.TEXT);Ui.action(box,"檢查更新",false,()->Updater.check(this,true));
         if(AppState.prefs(this).getBoolean("updateScheduleError",false))Ui.note(box,"系統暫時無法安排背景檢查，仍可手動檢查更新。");
         Ui.action(box,"隱私與版本",false,this::privacy);Ui.action(panel,"完成設定",true,this::home);updatePermissions();
@@ -146,7 +189,7 @@ public final class MainActivity extends Activity {
         else if(index==1){permissionCards(panel);}
         else{
             LinearLayout box=Ui.card(panel,"接收一則新訊息");Ui.note(box,"在 LINE 或 LINE WORKS 開啟通知與訊息內容預覽。回到手機主畫面，再請朋友傳送新訊息。");
-            box=Ui.card(panel,"閱讀與清除");Ui.note(box,"點一下紀錄可開啟原聊天室；長按可讀取通知提供的全文。向左滑過一半可清除，也能在首頁選取多筆。\n\n預覽通知點擊後先開本機全文，另有開啟聊天室按鈕。保留原通知有助保留桌面角標。");
+            box=Ui.card(panel,"閱讀與清除");Ui.note(box,"預設點一下紀錄開啟原聊天室、長按讀取通知提供的全文；可在「通知設定 → 點選通知時」對調兩種手勢。向左滑過一半可清除，也能在首頁選取多筆。\n\n通知列的預覽通知依同一設定決定點擊行為，另一動作保留為通知按鈕。保留原通知有助保留桌面角標。");
             box=Ui.card(panel,"權限提示");Ui.note(box,"若 Android 阻擋通知存取權，請到 App 資訊右上角允許「受限制的設定」。背景接收中斷時，可檢查電池限制。");
         }
         Ui.action(panel,index==2?(guideReplay?"回到設定":"開始使用"):"下一步",true,()->{if(index==2)finishGuide();else showGuide(index+1);});
