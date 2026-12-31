@@ -28,6 +28,20 @@ public final class HomeFeatureTests extends Instrumentation {
         expect(MainActivity.openDirect(c),"tapping a record opens the chat room by default");
         prefs.edit().putBoolean("openChatDirect",false).commit();
         expect(!MainActivity.openDirect(c),"preview-first setting flips tap behaviour");
+        // Regression: the tap-behaviour radios must stay mutually exclusive after a tap (RadioGroup.check, not per-button setChecked).
+        MainActivity ma=(MainActivity)startActivitySync(new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        Thread.sleep(600);runOnMainSync(ma::settings);Thread.sleep(300);
+        android.widget.RadioGroup[] tapGroup=new android.widget.RadioGroup[1];
+        runOnMainSync(()->tapGroup[0]=findRadioGroup(ma.getWindow().getDecorView()));
+        expect(tapGroup[0]!=null,"settings page exposes the tap-behaviour group");
+        expect(countChecked(tapGroup[0])==1,"tap-behaviour group starts with exactly one selection");
+        int first=tapGroup[0].getChildAt(0).getId(),second=tapGroup[0].getChildAt(1).getId();
+        int other=tapGroup[0].getCheckedRadioButtonId()==first?second:first;
+        runOnMainSync(()->tapGroup[0].check(other));Thread.sleep(200);
+        expect(countChecked(tapGroup[0])==1,"tapping the other option keeps a single selection");
+        expect(MainActivity.openDirect(c)==(tapGroup[0].getCheckedRadioButtonId()==first),"tapping the option persists the setting");
+        runOnMainSync(ma::finish);
+        prefs.edit().remove("openChatDirect").commit();
         Diagnostics.clear(c);
         expect(Diagnostics.read(c).isEmpty(),"diagnostics start empty");
         for(int i=0;i<130;i++)Diagnostics.log(c,"事件 "+i);
@@ -41,4 +55,10 @@ public final class HomeFeatureTests extends Instrumentation {
         prefs.edit().remove("openChatDirect").commit();
         result.putString("result","PASS "+checks+" home feature checks");finish(Activity.RESULT_OK,result);
     }catch(Throwable e){result.putString("failure",e.toString());finish(Activity.RESULT_CANCELED,result);}}
+    static android.widget.RadioGroup findRadioGroup(android.view.View v){
+        if(v instanceof android.widget.RadioGroup)return (android.widget.RadioGroup)v;
+        if(v instanceof android.view.ViewGroup){android.view.ViewGroup g=(android.view.ViewGroup)v;for(int i=0;i<g.getChildCount();i++){android.widget.RadioGroup r=findRadioGroup(g.getChildAt(i));if(r!=null)return r;}}
+        return null;
+    }
+    static int countChecked(android.widget.RadioGroup g){int n=0;for(int i=0;i<g.getChildCount();i++)if(g.getChildAt(i) instanceof android.widget.RadioButton && ((android.widget.RadioButton)g.getChildAt(i)).isChecked())n++;return n;}
 }

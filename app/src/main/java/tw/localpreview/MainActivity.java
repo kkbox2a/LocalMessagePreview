@@ -161,8 +161,10 @@ public final class MainActivity extends Activity {
         RadioButton direct=new RadioButton(this);direct.setText("直接開啟原聊天室（預設）");
         RadioButton previewFirst=new RadioButton(this);previewFirst.setText("先看本機全文預覽");
         direct.setTextColor(Ui.TEXT);previewFirst.setTextColor(Ui.TEXT);direct.setMinimumHeight(dp(44));previewFirst.setMinimumHeight(dp(44));
-        boolean directOn=openDirect(this);direct.setChecked(directOn);previewFirst.setChecked(!directOn);
+        RadioGroup.LayoutParams tapGap=new RadioGroup.LayoutParams(-1,-2);tapGap.topMargin=dp(8);previewFirst.setLayoutParams(tapGap);
         tap.addView(direct);tap.addView(previewFirst);box.addView(tap);
+        // 必須經 RadioGroup.check() 建立初始選取；直接 RadioButton.setChecked 會繞過互斥，導致點擊後兩項同時顯示已選。
+        tap.check(openDirect(this)?direct.getId():previewFirst.getId());
         tap.setOnCheckedChangeListener((g,which)->AppState.prefs(this).edit().putBoolean("openChatDirect",which==direct.getId()).apply());
         Ui.note(box,"首頁與搜尋結果立即套用：短按執行所選動作，長按執行另一個。通知列的預覽通知從下一則新訊息起依此設定決定點擊行為。");
         box=Ui.card(panel,"隱藏原通知");Ui.note(box,"收起原通知可能使桌面角標消失。想保留 LINE 的未讀數字，請關閉 LINE 開關。");
