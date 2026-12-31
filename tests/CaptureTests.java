@@ -24,8 +24,17 @@ public final class CaptureTests extends Instrumentation {
         for(Message m:rows){expect(PreviewNotifications.active(c,m.id),"independent preview notification posted");expect(PreviewNotifications.links.get(m.id)!=null && "jp.naver.line.android".equals(PreviewNotifications.links.get(m.id).getCreatorPackage()),"original chat action retained");}
         c.startActivity(new Intent().setClassName("jp.naver.line.android","fixtures.SampleSender").putExtra("round",round).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));Thread.sleep(1200);
         expect(AppState.IO.submit(()->VaultStore.get(c).recent().size()).get()==2,"reposted batch deduplicated end to end");
+        // Rebind must retry only recent previews (5-minute horizon): hours-old rows must not reappear in the shade,
+        // while a fresh preview removed since delivery comes back after reconnect.
+        Message stale=new Message();stale.source="LINE";stale.title="舊訊息室";stale.sender="老朋友";stale.body="兩小時前的舊訊息不應在重綁後復活";stale.time=System.currentTimeMillis()-2*3600_000;
+        final long staleId=AppState.IO.submit(()->VaultStore.get(c).add(stale,"replay-stale",new ArrayList<Long>())).get().longValue();
+        PreviewNotifications.remove(c,rows.get(0).id);
+        try(android.os.ParcelFileDescriptor ignored=getUiAutomation().executeShellCommand("cmd notification disallow_listener tw.localpreview/tw.localpreview.CaptureService")){Thread.sleep(300);}
+        try(android.os.ParcelFileDescriptor ignored=getUiAutomation().executeShellCommand("cmd notification allow_listener tw.localpreview/tw.localpreview.CaptureService")){Thread.sleep(2000);}
+        expect(!PreviewNotifications.active(c,staleId),"rebind does not resurrect hours-old previews");
+        expect(PreviewNotifications.active(c,rows.get(0).id),"rebind retries recent unposted previews");
         Activity a=startActivitySync(new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));Thread.sleep(1200);waitForIdleSync();
-        runOnMainSync(()->expect(((MainActivity)a).messages.size()==2,"home displays captured messages"));
+        runOnMainSync(()->expect(((MainActivity)a).messages.size()==3,"home displays captured messages including the replay-window row"));
         // Only the test process may temporarily lift FLAG_SECURE to capture a visual review artifact.
         runOnMainSync(()->a.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE));Thread.sleep(300);
         try(java.io.FileOutputStream out=new java.io.FileOutputStream(new java.io.File(c.getExternalFilesDir(null),"test-home.png"))){getUiAutomation().takeScreenshot().compress(android.graphics.Bitmap.CompressFormat.PNG,100,out);}

@@ -16,8 +16,10 @@ public final class CaptureService extends NotificationListenerService {
         AppState.bound=true;
         AppState.prefs(this).edit().putBoolean("connected",true).apply();
         AppState.changed();
-        // Retry retained previews after a previous permission denial; do not replay source notifications.
-        AppState.IO.execute(()->{try { for(Message m:VaultStore.get(this).recent()) if(!PreviewNotifications.active(this,m.id)) PreviewNotifications.post(this,m); } catch(Exception ignored) { AppState.failure(this); }});
+        // Retry previews that failed while permission was denied — but only for the last 5 minutes. Without the
+        // horizon every HyperOS rebind (or the resume-time recover) resurrected hours-old messages into the shade.
+        long retryHorizon=System.currentTimeMillis()-5*60_000;
+        AppState.IO.execute(()->{try { for(Message m:VaultStore.get(this).recent()) if(m.time>=retryHorizon && !PreviewNotifications.active(this,m.id)) PreviewNotifications.post(this,m); } catch(Exception ignored){ AppState.failure(this); }});
     }
     @Override public void onListenerDisconnected() {
         Diagnostics.log(this,"通知服務離線");
