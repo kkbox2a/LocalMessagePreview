@@ -54,7 +54,8 @@ public final class RevisionTests extends Instrumentation {
         // 10 行截斷：超長內文的卡片限制 10 行並顯示小字提示。
         AppState.IO.submit(()->{VaultStore.get(c).clear();VaultStore.get(c).getWritableDatabase().delete("seen",null,null);}).get();
         StringBuilder longBody=new StringBuilder();for(int i=1;i<=40;i++)longBody.append("第").append(i).append("行內容文字。\n");
-        add(c,msg("長文朋友",longBody.toString().trim(),t0),"long-1");
+        Message legacyKind=msg("長文朋友",longBody.toString().trim(),t0);legacyKind.kind="好友／官方帳號（推測）";
+        add(c,legacyKind,"long-1");
         MainActivity ma=(MainActivity)startActivitySync(new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         Thread.sleep(900);waitForIdleSync();Thread.sleep(400);
         TextView[] found=new TextView[2];
@@ -64,6 +65,10 @@ public final class RevisionTests extends Instrumentation {
         expect(found[1]!=null && found[1].getVisibility()==View.VISIBLE,"truncation hint appears under long cards");
         rows=AppState.IO.submit(()->VaultStore.get(c).recent()).get();
         expect(rows.size()==1 && MainActivity.matches(rows.get(0),"第40行"),"search still matches text beyond the visible ten lines");
+        // 舊格式 kind（含「（推測）」）在卡片上必須顯示為簡潔標籤。
+        TextView[] meta=new TextView[1];
+        runOnMainSync(()->meta[0]=findMeta(ma.getWindow().getDecorView()));
+        expect(meta[0]!=null && meta[0].getText().toString().contains("好友／官方帳號") && !meta[0].getText().toString().contains("推測"),"legacy category label renders without the guess suffix");
         runOnMainSync(ma::finish);
         AppState.IO.submit(()->{VaultStore.get(c).clear();VaultStore.get(c).getWritableDatabase().delete("seen",null,null);PreviewNotifications.clear(c);}).get();
         result.putString("result","PASS "+checks+" revision and truncation checks");finish(Activity.RESULT_OK,result);
@@ -76,6 +81,11 @@ public final class RevisionTests extends Instrumentation {
     static TextView findByNote(android.view.View v){
         if(v instanceof TextView && ((TextView)v).getText().toString().contains("完整內容請另進"))return (TextView)v;
         if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++){TextView t=findByNote(g.getChildAt(i));if(t!=null)return t;}}
+        return null;
+    }
+    static TextView findMeta(android.view.View v){
+        if(v instanceof TextView && ((TextView)v).getText().toString().contains("好友／官方帳號"))return (TextView)v;
+        if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++){TextView t=findMeta(g.getChildAt(i));if(t!=null)return t;}}
         return null;
     }
 }

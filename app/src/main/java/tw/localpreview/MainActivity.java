@@ -254,7 +254,7 @@ public final class MainActivity extends Activity {
             final String bound=m.displayBody();h.body.setText(bound);h.note.setVisibility(View.GONE);
             // 列數要等版面配置完成才可知；回收的 holder 可能在期間換了內容，以綁定時的文字比對為準。
             h.body.post(()->{if(!bound.contentEquals(h.body.getText()))return;android.text.Layout l=h.body.getLayout();h.note.setVisibility(l!=null && l.getLineCount()>0 && l.getEllipsisCount(l.getLineCount()-1)>0?View.VISIBLE:View.GONE);});
-            String kind=m.kind.startsWith("群組")?"群組":m.kind;
+            String kind=m.kind.replace("（推測）","");if(kind.startsWith("群組"))kind="群組";
             h.meta.setText(m.source+(kind.isEmpty()?"":" · "+kind));h.time.setText(clock.format(new Date(m.time)));h.stripe.setBackground(Ui.surface(MainActivity.this,m.source.equals("LINE")?Ui.LINE:Ui.WORKS,3));
             h.check.setVisibility(selecting?View.VISIBLE:View.GONE);h.check.setChecked(selected.contains(m.id));h.avatar.setImageDrawable(null);h.avatar.setVisibility(View.GONE);
             if(!m.avatar.isEmpty())try{byte[] bytes=Base64.decode(m.avatar,Base64.DEFAULT);Bitmap bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.length);if(bitmap!=null){h.avatar.setImageBitmap(bitmap);h.avatar.setVisibility(View.VISIBLE);}}catch(Exception ignored){}

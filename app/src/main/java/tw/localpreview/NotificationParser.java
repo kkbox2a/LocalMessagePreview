@@ -33,8 +33,8 @@ final class NotificationParser {
             if("LINE".equals(source)) {
                 if(m.title.contains("未接來電"))m.kind="未接來電";
                 else if(n.extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION,false) || !room.isEmpty() && !sender.isEmpty() && !sender.equals(room))m.kind="群組（通知判斷）";
-                else if(person!=null && person.getIcon()!=null)m.kind="好友／官方帳號（推測）";
-                else if(n.getLargeIcon()!=null)m.kind="社群（推測）";
+                else if(person!=null && person.getIcon()!=null)m.kind="好友／官方帳號";
+                else if(n.getLargeIcon()!=null)m.kind="社群";
             }
             String key=new JSONArray().put(sbn.getPackageName()).put(sbn.getKey()).put(m.title).put(sender).put(body).put(stamp).toString();
             int occurrence=repeats.containsKey(key)?repeats.get(key)+1:1; repeats.put(key,occurrence);
