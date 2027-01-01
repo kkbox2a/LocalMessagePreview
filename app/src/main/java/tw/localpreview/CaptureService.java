@@ -51,9 +51,27 @@ public final class CaptureService extends NotificationListenerService {
             }
             if(any) { AppState.prefs(c).edit().putBoolean("captureError",false).apply(); AppState.changed(); }
             boolean hidden=any && allPosted && AppState.prefs(c).getBoolean("hide."+source,false) && sbn.isClearable();
-            if(hidden) cancelNotification(sbn.getKey());
+            if(hidden) hideSource(sbn);
             if(any) Diagnostics.log(c,"接收 "+source+" 新增 "+count+" 則"+(!allPosted?"，部分預覽通知送出失敗":"")+(hidden?"，已收起原通知":""));
         } catch(Exception ignored) { Diagnostics.log(c,"處理 "+AppState.source(sbn.getPackageName())+" 通知時發生錯誤"); AppState.failure(c); }
+    }
+    /** cancelNotification 不回報成敗：收掉後驗證原通知真的離開通知欄，仍在就重試一次，失敗記錄原因供診斷。 */
+    private void hideSource(StatusBarNotification sbn) {
+        String source=AppState.source(sbn.getPackageName());
+        try { cancelNotification(sbn.getKey()); }
+        catch(Exception e) { Diagnostics.log(this,"隱藏 "+source+" 原通知失敗："+e.getMessage()); return; }
+        if(sourceGone(sbn.getKey()))return;
+        try { Thread.sleep(400); } catch(InterruptedException ignored) {}
+        if(sourceGone(sbn.getKey()))return;
+        try { cancelNotification(sbn.getKey()); } catch(Exception ignored) {}
+        try { Thread.sleep(400); } catch(InterruptedException ignored) {}
+        if(!sourceGone(sbn.getKey())) Diagnostics.log(this,"隱藏 "+source+" 原通知失敗：系統未移除原通知（已重試一次），可能為系統或來源 App 佔住");
+    }
+    private boolean sourceGone(String key) {
+        android.service.notification.StatusBarNotification[] live=getActiveNotifications();
+        if(live==null)return true;
+        for(android.service.notification.StatusBarNotification n:live) if(key.equals(n.getKey()))return false;
+        return true;
     }
     static String avatar(Context c,Icon icon) {
         if(icon==null) return "";

@@ -4,6 +4,8 @@ import android.app.*;
 import android.content.*;
 import android.graphics.*;
 import android.util.*;
+import java.util.ArrayList;
+import java.util.List;
 
 final class PreviewNotifications {
     static final String CHANNEL="local_messages";
@@ -49,8 +51,18 @@ final class PreviewNotifications {
             b.addAction(new Notification.Action.Builder(null,"查看全文",pi).build());
         }
         else { b.setContentIntent(pi); if(usable) b.addAction(new Notification.Action.Builder(null,"開啟聊天室",chat).build()); }
-        try { manager(c).notify(tag(m.id),1,b.build()); return true; } catch(SecurityException ignored) { return false; }
+        try { manager(c).notify(tag(m.id),1,b.build()); trimToLimit(c); return true; } catch(SecurityException ignored) { return false; }
     }
     static void remove(Context c,long id) { manager(c).cancel(tag(id),1); }
+    /** 通知列保留則數（1〜40，預設 10）：超過上限時收掉最舊的預覽通知，加密紀錄不受影響。 */
+    static int keepLimit(Context c) { return Math.max(1,Math.min(40,AppState.prefs(c).getInt("previewKeep",10))); }
+    static void trimToLimit(Context c) {
+        List<android.service.notification.StatusBarNotification> mine=new ArrayList<>();
+        for(android.service.notification.StatusBarNotification n:manager(c).getActiveNotifications()) if(n.getTag()!=null && n.getTag().startsWith("message."))mine.add(n);
+        int limit=keepLimit(c);
+        if(mine.size()<=limit)return;
+        mine.sort(java.util.Comparator.comparingLong(android.service.notification.StatusBarNotification::getPostTime));
+        for(int i=0;i<mine.size()-limit;i++)manager(c).cancel(mine.get(i).getTag(),mine.get(i).getId());
+    }
     static void clear(Context c) { for(android.service.notification.StatusBarNotification n:manager(c).getActiveNotifications()) if(n.getTag()!=null && n.getTag().startsWith("message."))manager(c).cancel(n.getTag(),n.getId()); links.evictAll(); }
 }

@@ -165,6 +165,35 @@ public final class MainActivity extends Activity {
         Switch s=new Switch(this);s.setText(title);s.setTextColor(color);s.setMinHeight(dp(52));s.setSwitchPadding(dp(8));s.setChecked(AppState.prefs(this).getBoolean(key,fallback));box.addView(s);
         s.setOnCheckedChangeListener((v,on)->{AppState.prefs(this).edit().putBoolean(key,on).apply();if(key.equals("autoUpdate"))Updater.schedule(this);if(key.equals(Ui.SCREEN_PROTECTION))Ui.refreshScreenProtection();reload();});
     }
+    /** 通知列保留則數（1〜40）：選完立即修剪超額的預覽通知。 */
+    void keepCountRow(LinearLayout box){
+        final Button[] kb=new Button[1];
+        kb[0]=Ui.action(box,"",false,()->{
+            String[] opts={"1","2","3","5","8","10","15","20","30","40"};
+            Ui.showDialog(this,new AlertDialog.Builder(this).setTitle("通知列保留則數").setItems(opts,(d,i)->{
+                AppState.prefs(this).edit().putInt("previewKeep",Integer.parseInt(opts[i])).apply();
+                kb[0].setText(keepLabel());
+                AppState.IO.execute(()->PreviewNotifications.trimToLimit(this));
+            }));
+        });
+        kb[0].setText(keepLabel());
+        Ui.note(box,"超過保留則數時，最舊的預覽通知會自動收掉；加密紀錄不受影響，仍可在首頁與搜尋查看。");
+    }
+    String keepLabel(){int n=PreviewNotifications.keepLimit(this);return "通知列保留則數："+n+(n==10?"（預設）":"");}
+    static AlertDialog lastConfirmDialog; // 測試錨點：設定頁最近一次二次確認對話框
+    /** 隱藏原通知會收起來源 App 自己的通知，開啟前必須二次確認；取消則開關退回。 */
+    void hideToggle(LinearLayout box,String title,String key,int color){
+        Switch s=new Switch(this);s.setText(title);s.setTextColor(color);s.setMinHeight(dp(52));s.setSwitchPadding(dp(8));
+        s.setChecked(AppState.prefs(this).getBoolean(key,false));box.addView(s);
+        s.setOnCheckedChangeListener((v,on)->{
+            if(!on){AppState.prefs(this).edit().putBoolean(key,false).apply();return;}
+            lastConfirmDialog=Ui.showDialog(this,new AlertDialog.Builder(this).setTitle("隱藏 "+title+" 原通知？")
+                .setMessage("開啟後收到 "+title+" 訊息並成功產生預覽時，會收起 "+title+" 自己的通知；預覽送出失敗時原通知會保留。收起可能使桌面角標消失。")
+                .setPositiveButton("確認開啟",(d,w)->AppState.prefs(this).edit().putBoolean(key,true).apply())
+                .setNegativeButton("取消",(d,w)->s.setChecked(false)));
+            lastConfirmDialog.setOnCancelListener(d->s.setChecked(false));
+        });
+    }
     void settings(){
         guideStep=-1;guideReplay=false;LinearLayout panel=openPage("通知設定","settings");permissionCards(panel);
         LinearLayout privacy=Ui.card(panel,"畫面隱私");settingToggle(privacy,"禁止截圖與螢幕錄影",Ui.SCREEN_PROTECTION,true,Ui.TEXT);
@@ -185,8 +214,9 @@ public final class MainActivity extends Activity {
         tap.check(openDirect(this)?direct.getId():previewFirst.getId());
         tap.setOnCheckedChangeListener((g,which)->AppState.prefs(this).edit().putBoolean("openChatDirect",which==direct.getId()).apply());
         Ui.note(box,"首頁與搜尋結果立即套用：短按執行所選動作，長按執行另一個。通知列的預覽通知從下一則新訊息起依此設定決定點擊行為。");
+        box=Ui.card(panel,"預覽通知");keepCountRow(box);
         box=Ui.card(panel,"隱藏原通知");Ui.note(box,"收起原通知可能使桌面角標消失。想保留 LINE 的未讀數字，請關閉 LINE 開關。");
-        settingToggle(box,"LINE","hide.LINE",false,Ui.LINE);settingToggle(box,"LINE WORKS","hide.LINE WORKS",false,Ui.WORKS);
+        hideToggle(box,"LINE","hide.LINE",Ui.LINE);hideToggle(box,"LINE WORKS","hide.LINE WORKS",Ui.WORKS);
         box=Ui.card(panel,"接收設定");settingToggle(box,"暫停接收新訊息","paused",false,Ui.TEXT);settingToggle(box,"LINE","capture.LINE",true,Ui.LINE);settingToggle(box,"LINE WORKS","capture.LINE WORKS",true,Ui.WORKS);
         box=Ui.card(panel,"使用說明");Ui.action(box,"重看使用導覽",false,()->{guideReplay=true;showGuide(0);});
         Ui.note(box,"Android 側載限制、電池省電設定，都可能影響通知權限與背景接收。");

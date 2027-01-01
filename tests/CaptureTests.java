@@ -12,6 +12,8 @@ public final class CaptureTests extends Instrumentation {
         // Drop the listener first so no bind-time replay can interleave after the reset, then restore the system binding.
         try(android.os.ParcelFileDescriptor ignored=getUiAutomation().executeShellCommand("cmd notification disallow_listener tw.localpreview/tw.localpreview.CaptureService")){Thread.sleep(300);}
         AppState.IO.submit(()->{VaultStore.get(c).clear();VaultStore.get(c).getWritableDatabase().delete("seen",null,null);PreviewNotifications.clear(c);}).get();
+        // A failed earlier run may leave the keep limit behind; every assertion below assumes the default.
+        AppState.prefs(c).edit().remove("previewKeep").commit();
         try(android.os.ParcelFileDescriptor ignored=getUiAutomation().executeShellCommand("cmd notification allow_listener tw.localpreview/tw.localpreview.CaptureService")){Thread.sleep(1500);}
         // Unique per test run so NMS always dispatches an update; constant within the run so the repost dedup check still applies.
         final long round=System.currentTimeMillis();
@@ -33,6 +35,16 @@ public final class CaptureTests extends Instrumentation {
         try(android.os.ParcelFileDescriptor ignored=getUiAutomation().executeShellCommand("cmd notification allow_listener tw.localpreview/tw.localpreview.CaptureService")){Thread.sleep(2000);}
         expect(!PreviewNotifications.active(c,staleId),"rebind does not resurrect hours-old previews");
         expect(PreviewNotifications.active(c,rows.get(0).id),"rebind retries recent unposted previews");
+        // The shade keeps only the configured number of previews; the oldest go first, records stay in the vault.
+        AppState.prefs(c).edit().putInt("previewKeep",1).commit();
+        PreviewNotifications.trimToLimit(c);
+        android.app.NotificationManager nm=c.getSystemService(android.app.NotificationManager.class);
+        long until=System.currentTimeMillis()+2000;int mine=2;
+        while(System.currentTimeMillis()<until){mine=0;for(android.service.notification.StatusBarNotification n:nm.getActiveNotifications())if(n.getTag()!=null&&n.getTag().startsWith("message."))mine++;if(mine<=1)break;Thread.sleep(100);}
+        expect(mine==1,"shade trimmed to the keep limit but kept "+mine);
+        Message newest=rows.get(0).time>=rows.get(1).time?rows.get(0):rows.get(1);
+        expect(PreviewNotifications.active(c,newest.id),"the newest preview survives the trim");
+        AppState.prefs(c).edit().remove("previewKeep").commit();
         Activity a=startActivitySync(new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));Thread.sleep(1200);waitForIdleSync();
         runOnMainSync(()->expect(((MainActivity)a).messages.size()==3,"home displays captured messages including the replay-window row"));
         // Only the test process may temporarily lift FLAG_SECURE to capture a visual review artifact.
