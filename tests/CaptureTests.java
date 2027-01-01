@@ -45,6 +45,19 @@ public final class CaptureTests extends Instrumentation {
         Message newest=rows.get(0).time>=rows.get(1).time?rows.get(0):rows.get(1);
         expect(PreviewNotifications.active(c,newest.id),"the newest preview survives the trim");
         AppState.prefs(c).edit().remove("previewKeep").commit();
+        // Picture extraction: downsampled to 480px WEBP; foreign content-provider pictures are refused outright.
+        android.graphics.Bitmap big=android.graphics.Bitmap.createBitmap(1200,900,android.graphics.Bitmap.Config.ARGB_8888);
+        Bundle pex=new Bundle();pex.putParcelable(Notification.EXTRA_PICTURE,big); // 真實 LINE 通知把 Bitmap 放 EXTRA_PICTURE
+        Notification pn=new Notification.Builder(c,"fixture").setSmallIcon(android.R.drawable.sym_def_app_icon).setExtras(pex).build();
+        String b64=CaptureService.picture(c,pn,c.getPackageName());
+        expect(!b64.isEmpty(),"picture extraction produces a thumbnail");
+        byte[] dec=android.util.Base64.decode(b64,android.util.Base64.DEFAULT);
+        android.graphics.BitmapFactory.Options opts=new android.graphics.BitmapFactory.Options();
+        android.graphics.BitmapFactory.decodeByteArray(dec,0,dec.length,opts);
+        expect(opts.outWidth<=480 && opts.outHeight<=480,"picture thumbnail is downsampled to 480px");
+        Bundle uex=new Bundle();uex.putParcelable(Notification.EXTRA_PICTURE,android.graphics.drawable.Icon.createWithContentUri("content://com.android.contacts/contacts"));
+        Notification un=new Notification.Builder(c,"fixture").setSmallIcon(android.R.drawable.sym_def_app_icon).setExtras(uex).build();
+        expect(CaptureService.picture(c,un,c.getPackageName()).isEmpty(),"picture from a foreign content provider is rejected");
         Activity a=startActivitySync(new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));Thread.sleep(1200);waitForIdleSync();
         runOnMainSync(()->expect(((MainActivity)a).messages.size()==3,"home displays captured messages including the replay-window row"));
         // Only the test process may temporarily lift FLAG_SECURE to capture a visual review artifact.
@@ -52,6 +65,11 @@ public final class CaptureTests extends Instrumentation {
         try(java.io.FileOutputStream out=new java.io.FileOutputStream(new java.io.File(c.getExternalFilesDir(null),"test-home.png"))){getUiAutomation().takeScreenshot().compress(android.graphics.Bitmap.CompressFormat.PNG,100,out);}
         runOnMainSync(()->a.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE));
         runOnMainSync(()->a.finish());
+        // End-to-end: a captured picture notification is stored in the vault. (本模擬器框架 config_reduceNotificationImages=true，
+        // NMS 送達前會移除 EXTRA_PICTURE 並標記 reduced.images——真實手機不會；縮圖內容由上方 picture() 單元斷言驗證。)
+        c.startActivity(new Intent().setClassName("jp.naver.line.android","fixtures.SampleSender").putExtra("round",round+77000).putExtra("picture",true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));Thread.sleep(1500);
+        Message imageRow=null;for(Message m:AppState.IO.submit(()->VaultStore.get(c).recent()).get())if(m.body.contains("測試圖片"))imageRow=m;
+        expect(imageRow!=null,"picture notification is captured into the vault");
         results.putString("result","PASS "+checks+" system integration checks");finish(Activity.RESULT_OK,results);
     }catch(Throwable e){results.putString("failure",e.toString());finish(Activity.RESULT_CANCELED,results);}}
 }

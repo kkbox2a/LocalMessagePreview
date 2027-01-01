@@ -19,6 +19,17 @@ public final class SampleSender extends Activity {
                 .addMessage("第一則：這是模擬通知，沒有使用真實 LINE 帳號。",stamp,friend)
                 .addMessage("第二則：本機加密與逐則預覽測試。",stamp+1,friend)).build();
             manager.notify(42,n);
+            // 附圖通知（id=43）只在 picture=true 時發送，供圖片縮圖測試，不影響既有斷言的訊息數。
+            if(getIntent().getBooleanExtra("picture",false)){
+                // 通知經 binder 有大小上限，真實 LINE 也只放縮圖；512x384 RGB_565 約 380KB，仍大於 480px 可驗證降採樣。
+                android.graphics.Bitmap big=android.graphics.Bitmap.createBitmap(512,384,android.graphics.Bitmap.Config.RGB_565);
+                android.graphics.Canvas cv=new android.graphics.Canvas(big);cv.drawColor(0xff2266aa);
+                android.graphics.Paint paint=new android.graphics.Paint();paint.setColor(0xffee8833);paint.setAntiAlias(true);cv.drawOval(300f,150f,900f,750f,paint);
+                android.os.Bundle pex=new android.os.Bundle();pex.putParcelable(Notification.EXTRA_PICTURE,big); // 真實 LINE 通知把 Bitmap 放 EXTRA_PICTURE
+                Notification pn=new Notification.Builder(this,"fixture").setSmallIcon(android.R.drawable.sym_def_app_icon).setContentIntent(open)
+                    .setExtras(pex).setStyle(new Notification.BigPictureStyle().setSummaryText("[圖片] 測試圖片訊息")).setContentTitle("測試圖片室").setContentText("[圖片] 測試圖片訊息").build();
+                manager.notify(43,pn);
+            }
         }
         finish();
     }

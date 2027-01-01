@@ -37,9 +37,10 @@ public final class CaptureService extends NotificationListenerService {
         if(AppState.prefs(c).getBoolean("paused",false) || !AppState.prefs(c).getBoolean("capture."+source,true)) return;
         try {
             List<NotificationParser.Entry> entries=NotificationParser.parse(sbn);
+            String picture=picture(c,sbn.getNotification(),sbn.getPackageName());
             boolean any=false,allPosted=true;int count=0;
             for(NotificationParser.Entry e:entries) {
-                Message m=e.message; m.avatar=avatar(c,e.icon);
+                Message m=e.message; m.avatar=avatar(c,e.icon); if(!picture.isEmpty())m.image=picture;
                 List<Long> evicted=new ArrayList<>();
                 long id=VaultStore.get(c).add(m,e.token,evicted);
                 for(long old:evicted) { PreviewNotifications.remove(c,old); PreviewNotifications.links.remove(old); }
@@ -72,6 +73,41 @@ public final class CaptureService extends NotificationListenerService {
         if(live==null)return true;
         for(android.service.notification.StatusBarNotification n:live) if(key.equals(n.getKey()))return false;
         return true;
+    }
+    /** 附圖縮圖：EXTRA_PICTURE（LINE 放 Bitmap；也有 App 放 Icon）降採樣長邊 480px 存 WEBP；URI 型圖示僅接受來源 App 自己的 content provider。 */
+    static String picture(Context c, Notification n, String sourcePackage) {
+        try {
+            if(n.extras==null)return "";
+            Object p=n.extras.getParcelable(Notification.EXTRA_PICTURE);
+            Bitmap b=null;
+            if(p instanceof Bitmap) b=(Bitmap)p;
+            else if(p instanceof Icon) {
+                Icon ic=(Icon)p;
+                if(ic.getType()==Icon.TYPE_URI || ic.getType()==Icon.TYPE_URI_ADAPTIVE_BITMAP) {
+                    android.net.Uri uri=ic.getUri();
+                    if(uri==null || !"content".equals(uri.getScheme()))return "";
+                    android.content.pm.ProviderInfo pi=c.getPackageManager().resolveContentProvider(uri.getAuthority(),0);
+                    if(pi==null || !sourcePackage.equals(pi.packageName))return "";
+                }
+                Drawable d=ic.loadDrawable(c);
+                if(d==null)return "";
+                if(d instanceof BitmapDrawable && ((BitmapDrawable)d).getBitmap()!=null) b=((BitmapDrawable)d).getBitmap();
+                else {
+                    int w=Math.max(1,d.getIntrinsicWidth()),h=Math.max(1,d.getIntrinsicHeight());
+                    b=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);d.setBounds(0,0,w,h);d.draw(new Canvas(b));
+                }
+            } else return "";
+            if(b==null)return "";
+            if(b.getConfig()==Bitmap.Config.HARDWARE) b=b.copy(Bitmap.Config.ARGB_8888,false);
+            int longEdge=Math.max(b.getWidth(),b.getHeight());
+            if(longEdge>480){float s=480f/longEdge;b=Bitmap.createScaledBitmap(b,Math.max(1,Math.round(b.getWidth()*s)),Math.max(1,Math.round(b.getHeight()*s)),true);}
+            ByteArrayOutputStream out=new ByteArrayOutputStream();
+            @SuppressWarnings("deprecated") boolean ok=b.compress(Bitmap.CompressFormat.WEBP,75,out);
+            if(!ok)return "";
+            byte[] enc=out.toByteArray();
+            if(enc.length>400_000)return ""; // 異常大的圖寧可不存，避免加密庫膨脹
+            return android.util.Base64.encodeToString(enc,android.util.Base64.NO_WRAP);
+        } catch(Exception ignored){ return ""; }
     }
     static String avatar(Context c,Icon icon) {
         if(icon==null) return "";

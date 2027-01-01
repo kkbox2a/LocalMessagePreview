@@ -253,7 +253,7 @@ public final class MainActivity extends Activity {
     @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);reload();}
 
     final class Holder {
-        FrameLayout root;LinearLayout front;View stripe;TextView title,body,meta,time,note;ImageView avatar;CheckBox check;
+        FrameLayout root;LinearLayout front;View stripe;TextView title,body,meta,time,note;ImageView avatar,picture;CheckBox check;
         Holder(){
             root=new FrameLayout(MainActivity.this);root.setTag(this);
             TextView trash=Ui.text(MainActivity.this,"清除",14,0xffffdddd);trash.setGravity(Gravity.CENTER);FrameLayout.LayoutParams trashSize=new FrameLayout.LayoutParams(dp(64),-1,Gravity.RIGHT);root.addView(trash,trashSize);
@@ -269,6 +269,8 @@ public final class MainActivity extends Activity {
             top.addView(new View(MainActivity.this),new LinearLayout.LayoutParams(0,1,1));time=Ui.text(MainActivity.this,"",13,0xffc2c3c7);top.addView(time);
             title=Ui.text(MainActivity.this,"",19,Ui.TEXT);title.setTypeface(null,Typeface.BOLD);title.setPadding(0,dp(4),0,0);main.addView(title);
             body=Ui.text(MainActivity.this,"",16,0xffdedee0);body.setMaxLines(10);body.setEllipsize(android.text.TextUtils.TruncateAt.END);main.addView(body);
+            picture=new ImageView(MainActivity.this);picture.setAdjustViewBounds(true);picture.setScaleType(ImageView.ScaleType.FIT_START);picture.setMaxHeight(dp(180));picture.setVisibility(View.GONE);
+            LinearLayout.LayoutParams picSize=new LinearLayout.LayoutParams(-1,-2);picSize.setMargins(dp(6),dp(6),dp(6),0);main.addView(picture,picSize);
             note=Ui.text(MainActivity.this,"（完整內容請另進全文預覽或原對話）",12,Ui.MUTED);note.setPadding(0,dp(4),0,0);note.setVisibility(View.GONE);main.addView(note);
             TextView arrow=Ui.text(MainActivity.this,"›",21,0xffaaacaf);line.addView(arrow);
             View divider=new View(MainActivity.this);divider.setBackgroundColor(0xff303033);front.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
@@ -288,6 +290,8 @@ public final class MainActivity extends Activity {
             h.meta.setText(m.source+(kind.isEmpty()?"":" · "+kind));h.time.setText(clock.format(new Date(m.time)));h.stripe.setBackground(Ui.surface(MainActivity.this,m.source.equals("LINE")?Ui.LINE:Ui.WORKS,3));
             h.check.setVisibility(selecting?View.VISIBLE:View.GONE);h.check.setChecked(selected.contains(m.id));h.avatar.setImageDrawable(null);h.avatar.setVisibility(View.GONE);
             if(!m.avatar.isEmpty())try{byte[] bytes=Base64.decode(m.avatar,Base64.DEFAULT);Bitmap bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.length);if(bitmap!=null){h.avatar.setImageBitmap(bitmap);h.avatar.setVisibility(View.VISIBLE);}}catch(Exception ignored){}
+            h.picture.setImageDrawable(null);h.picture.setVisibility(View.GONE);
+            if(!m.image.isEmpty())try{byte[] ib=Base64.decode(m.image,Base64.DEFAULT);Bitmap ibitmap=BitmapFactory.decodeByteArray(ib,0,ib.length);if(ibitmap!=null){h.picture.setImageBitmap(ibitmap);h.picture.setVisibility(View.VISIBLE);}}catch(Exception ignored){}
             return h.root;
         }
     }

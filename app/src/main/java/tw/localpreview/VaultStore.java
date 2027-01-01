@@ -64,6 +64,8 @@ final class VaultStore extends SQLiteOpenHelper {
         try (Cursor cursor = db.rawQuery("SELECT 1 FROM seen WHERE token=?", new String[]{digest})) { if (cursor.moveToFirst()) return -1; }
         long revision=findRevision(db,m);
         if(revision==-2){ContentValues s=new ContentValues();s.put("token",digest);db.insertOrThrow("seen",null,s);return -1;}
+        // 修訂更新且新版內文沒附圖時沿用舊圖，必須在加密前完成（payload 由 m.json() 產生）。
+        if(revision>0 && m.image.isEmpty()){try{Message prev=find(revision);if(prev!=null)m.image=prev.image;}catch(Exception ignored){}}
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding"); cipher.init(Cipher.ENCRYPT_MODE, key());
         cipher.updateAAD(digest.getBytes(StandardCharsets.UTF_8));
         byte[] data = cipher.doFinal(m.json().getBytes(StandardCharsets.UTF_8));
