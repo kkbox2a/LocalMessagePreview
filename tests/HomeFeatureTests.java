@@ -58,6 +58,22 @@ public final class HomeFeatureTests extends Instrumentation {
         runOnMainSync(()->hide[0].setChecked(false));Thread.sleep(200);
         expect(!prefs.getBoolean("hide.LINE",false),"turning the hide switch off takes effect immediately");
         runOnMainSync(ma::finish);
+        // v1.4.1: settings exposes a share-diagnostics action; the full message body is selectable for copying.
+        MainActivity ma2=(MainActivity)startActivitySync(new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        Thread.sleep(600);runOnMainSync(ma2::settings);Thread.sleep(300);
+        android.widget.Button[] shareBtn=new android.widget.Button[1];
+        runOnMainSync(()->shareBtn[0]=findButtonWith(ma2.getWindow().getDecorView(),"分享診斷紀錄"));
+        expect(shareBtn[0]!=null,"settings page exposes the share-diagnostics action");
+        runOnMainSync(ma2::finish);
+        Message sel=new Message();sel.source="LINE";sel.title="選字測試室";sel.sender="測試者";sel.body="選字回歸內文";sel.time=System.currentTimeMillis();
+        long selId=AppState.IO.submit(()->VaultStore.get(c).add(sel,"selectable-text-regression",new java.util.ArrayList<Long>())).get().longValue();
+        MessageActivity sa=(MessageActivity)startActivitySync(new Intent(c,MessageActivity.class).putExtra("id",selId).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        Thread.sleep(700);
+        android.widget.TextView[] selBody=new android.widget.TextView[1];
+        runOnMainSync(()->selBody[0]=findSelectableText(sa.getWindow().getDecorView(),"選字回歸"));
+        expect(selBody[0]!=null,"full message body is selectable for copying");
+        runOnMainSync(sa::finish);
+        AppState.IO.submit(()->{VaultStore.get(c).remove(java.util.Collections.singleton(selId));return null;}).get();
         prefs.edit().remove("openChatDirect").remove("previewKeep").remove("hide.LINE").commit();
         Diagnostics.clear(c);
         expect(Diagnostics.read(c).isEmpty(),"diagnostics start empty");
@@ -81,6 +97,11 @@ public final class HomeFeatureTests extends Instrumentation {
     static android.widget.Button findButtonWith(android.view.View v,String needle){
         if(v instanceof android.widget.Button && ((android.widget.Button)v).getText().toString().contains(needle))return (android.widget.Button)v;
         if(v instanceof android.view.ViewGroup){android.view.ViewGroup g=(android.view.ViewGroup)v;for(int i=0;i<g.getChildCount();i++){android.widget.Button b=findButtonWith(g.getChildAt(i),needle);if(b!=null)return b;}}
+        return null;
+    }
+    static android.widget.TextView findSelectableText(android.view.View v,String needle){
+        if(v instanceof android.widget.TextView && ((android.widget.TextView)v).isTextSelectable() && ((android.widget.TextView)v).getText().toString().contains(needle))return (android.widget.TextView)v;
+        if(v instanceof android.view.ViewGroup){android.view.ViewGroup g=(android.view.ViewGroup)v;for(int i=0;i<g.getChildCount();i++){android.widget.TextView t=findSelectableText(g.getChildAt(i),needle);if(t!=null)return t;}}
         return null;
     }
     static android.widget.Switch findSwitch(android.view.View v,String label){

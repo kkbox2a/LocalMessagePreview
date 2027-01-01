@@ -224,6 +224,9 @@ public final class MainActivity extends Activity {
         Ui.action(box,"重新顯示保留的預覽通知",false,()->AppState.IO.execute(()->{try{for(Message m:VaultStore.get(this).recent())PreviewNotifications.post(this,m);}catch(Exception e){AppState.failure(this);}}));
         box=Ui.card(panel,"診斷紀錄");Ui.note(box,"記錄最近的接收、隱藏與更新事件（最多 120 行，僅存於本機，不含訊息內容）。發生接收問題時可供判斷方向。");
         Ui.action(box,"檢視診斷紀錄",false,()->{String log=Diagnostics.read(this);new AlertDialog.Builder(this).setTitle("診斷紀錄").setMessage(log.isEmpty()?"目前沒有紀錄。":log).setNeutralButton("清除",(d,w)->Diagnostics.clear(this)).setPositiveButton("關閉",null).show();});
+        Ui.action(box,"分享診斷紀錄",false,()->{String log=Diagnostics.read(this);if(log.isEmpty()){Updater.toast(this,"目前沒有紀錄。");return;}
+            Intent share=new Intent(Intent.ACTION_SEND);share.setType("text/plain");share.putExtra(Intent.EXTRA_TEXT,log);
+            try{startActivity(Intent.createChooser(share,"分享診斷紀錄"));}catch(Exception e){Updater.toast(this,"找不到可分享的 App。");}});
         box=Ui.card(panel,"關於與更新");Ui.note(box,"目前版本 "+Updater.installedVersion(this));settingToggle(box,"自動檢查 GitHub 更新","autoUpdate",true,Ui.TEXT);Ui.action(box,"檢查更新",false,()->Updater.check(this,true));
         if(AppState.prefs(this).getBoolean("updateScheduleError",false))Ui.note(box,"系統暫時無法安排背景檢查，仍可手動檢查更新。");
         Ui.action(box,"隱私與版本",false,this::privacy);Ui.action(panel,"完成設定",true,this::home);updatePermissions();
